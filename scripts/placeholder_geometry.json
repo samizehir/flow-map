@@ -1,0 +1,61 @@
+{
+  "_readme": [
+    "PLACEHOLDER GEOMETRY - NOT SURVEY DATA.",
+    "",
+    "shapeflow.zip (the ArcGIS Survey123 shapefile export that carries the real",
+    "polylines) was not available when this project was built. These two lines are",
+    "hand-derived stand-ins so the map has something to render. They were built from",
+    "the place names in the CSV and cross-checked against each record's Shape__Length",
+    "value, which ArcGIS records in decimal degrees for a WGS 84 layer.",
+    "",
+    "To replace them with the real geometry, put the shapefile export at",
+    "data/shapeflow/shapeflow.shp (with its .dbf/.shx siblings) and re-run",
+    "  python scripts/convert_to_geojson.py",
+    "The script prefers the shapefile whenever it is present; nothing else changes.",
+    "",
+    "Coordinates are [longitude, latitude], WGS 84 (EPSG:4326), per the GeoJSON spec."
+  ],
+  "records": [
+    {
+      "object_id": 1,
+      "note": "Employment Flow. Portland Aluminium smelter at Point Danger to the Portland township, where the CSV says the majority of employees live. Recorded Shape__Length 0.0496 deg; this line is 0.0457 deg (8.0% short).",
+      "derived_from": {
+        "origin": "Portland Aluminium Smelter",
+        "destination": "Jobs within the local Portland Community"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [141.6485, -38.3355],
+          [141.6039, -38.3453]
+        ]
+      }
+    },
+    {
+      "object_id": 2,
+      "note": "Material Flow. Aluminium ingots leaving the Port of Portland for East Asian customers, routed east through Bass Strait, up the Australian east coast outside the Great Barrier Reef, east of Papua New Guinea and north across the Philippine Sea to the Yangtze estuary. Recorded Shape__Length 89.7354 deg; this line is 91.1099 deg (1.5% long).",
+      "derived_from": {
+        "origin": "Portland Alumium, Victoria Australia",
+        "destination": "Asian Customers (Largely Chinese and Japense businesses)"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [141.6039, -38.3453],
+          [144.9, -38.6],
+          [147.5, -39.0],
+          [150.9, -37.5],
+          [151.5, -33.9],
+          [153.8, -27.5],
+          [153.0, -20.0],
+          [155.0, -12.0],
+          [150.0, -2.0],
+          [138.0, 8.0],
+          [127.0, 22.0],
+          [122.5, 29.5],
+          [121.8, 31.23]
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+# Only needed to read a real shapefile export.
+# The placeholder geometry path needs nothing beyond the standard library.
+pyshp>=2.3
