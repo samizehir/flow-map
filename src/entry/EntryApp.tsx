@@ -5,6 +5,9 @@ import FlowForm, { useValuation, type FormValues } from './FlowForm'
 import { FIELDS, requiredFields, type SectionId } from '../lib/schema'
 import { colorForFlowType } from '../lib/flowStyle'
 import { EMPTY_PRICE_BOOK, type PriceBook } from '../lib/valuation'
+import { isBackendConfigured, submitFlow } from '../lib/supabase'
+import { useAuth } from '../lib/useAuth'
+import AuthPanel from './AuthPanel'
 import type { FlowCollection, FlowFeature, FlowProperties } from '../types'
 
 const DRAFT_KEY = 'flow-map:draft:v1'
@@ -132,6 +135,8 @@ export default function EntryApp({ onExit }: EntryAppProps) {
   const [showErrors, setShowErrors] = useState(false)
   const [existing, setExisting] = useState<FlowFeature[] | null>(null)
   const [status, setStatus] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const auth = useAuth()
 
   useEffect(() => {
     saveDraft({ values, coords })
@@ -230,6 +235,30 @@ export default function EntryApp({ onExit }: EntryAppProps) {
     )
   }
 
+  const handleSubmit = async () => {
+    setShowErrors(true)
+    if (errorCount > 0) {
+      setStatus(`${errorCount} field${errorCount === 1 ? '' : 's'} still need attention.`)
+      return
+    }
+    setSubmitting(true)
+    setStatus(null)
+    try {
+      const feature = buildFeature()
+      await submitFlow(feature.geometry, feature.properties as Record<string, unknown>)
+      setValues({})
+      setCoords([])
+      setShowErrors(false)
+      setStatus('Submitted for review. It appears on the map once an admin approves it.')
+    } catch (cause) {
+      setStatus(
+        `Could not submit: ${cause instanceof Error ? cause.message : String(cause)}`,
+      )
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   const handleReset = () => {
     if (!window.confirm('Discard this draft? The drawn line and every field will be cleared.')) return
     setValues({})
@@ -283,26 +312,60 @@ export default function EntryApp({ onExit }: EntryAppProps) {
 
           <h2 className="entry__heading">3 · Submit</h2>
           <div className="entry__submit">
-            <p className="entry__note">
-              There is no moderation backend yet, so a finished record is exported as
-              GeoJSON for you to commit. When the backend lands, these buttons become
-              “Submit for review” and the file step disappears.
-            </p>
-
             {showErrors && errorCount > 0 && (
               <div className="fld__error">
                 {errorCount} field{errorCount === 1 ? '' : 's'} need attention.
               </div>
             )}
 
-            <div className="entry__actions">
-              <button type="button" className="btn btn--primary" onClick={handleExportMerged}>
-                Download updated flows.geojson
-              </button>
-              <button type="button" className="btn" onClick={handleExportOne}>
-                Download this flow only
-              </button>
-            </div>
+            {isBackendConfigured ? (
+              auth.loading ? (
+                <p className="entry__note">Checking your account…</p>
+              ) : auth.session ? (
+                <>
+                  <p className="entry__note">
+                    Submitting sends this flow for review as {auth.profile?.email}. It
+                    appears on the public map once an admin approves it.
+                  </p>
+                  <div className="entry__actions">
+                    <button
+                      type="button"
+                      className="btn btn--primary"
+                      onClick={handleSubmit}
+                      disabled={submitting}
+                    >
+                      {submitting ? 'Submitting…' : 'Submit for review'}
+                    </button>
+                    <button type="button" className="btn" onClick={handleExportOne}>
+                      Download instead
+                    </button>
+                    <button type="button" className="text-button" onClick={auth.signOut}>
+                      Sign out
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <AuthPanel
+                  auth={auth}
+                  reason="Sign in to submit this flow for review. You can download it as a file without an account."
+                />
+              )
+            ) : (
+              <>
+                <p className="entry__note">
+                  No backend is configured, so a finished record is exported as GeoJSON
+                  for you to commit.
+                </p>
+                <div className="entry__actions">
+                  <button type="button" className="btn btn--primary" onClick={handleExportMerged}>
+                    Download updated flows.geojson
+                  </button>
+                  <button type="button" className="btn" onClick={handleExportOne}>
+                    Download this flow only
+                  </button>
+                </div>
+              </>
+            )}
 
             {status && <div className="entry__status">{status}</div>}
           </div>

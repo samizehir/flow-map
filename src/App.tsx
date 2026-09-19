@@ -16,6 +16,7 @@ import {
   offCount as countOff,
 } from './lib/filters'
 import { EMPTY_PRICE_BOOK, type PriceBook } from './lib/valuation'
+import { fetchApprovedFlows, isBackendConfigured, supabase } from './lib/supabase'
 import type {
   Breakpoint,
   FilterCategory,
@@ -73,15 +74,29 @@ export default function App() {
       return response.json()
     }
 
+    // Approved rows from the backend when one is configured, otherwise the
+    // static file. The fallback also covers a backend that is configured but
+    // unreachable, so the map never goes blank because of a network problem.
+    const loadFlows = async (): Promise<FlowFeature[]> => {
+      if (isBackendConfigured) {
+        try {
+          return await fetchApprovedFlows()
+        } catch {
+          // fall through to the static file
+        }
+      }
+      const collection = (await load('flows.geojson')) as FlowCollection
+      return collection?.features ?? []
+    }
+
     // Flows are required; prices are not. A missing or broken price book costs
     // the automatic valuation panel, not the map.
     Promise.all([
-      load('flows.geojson') as Promise<FlowCollection>,
+      loadFlows(),
       (load('prices.json') as Promise<PriceBook>).catch(() => EMPTY_PRICE_BOOK),
     ])
-      .then(([collection, prices]) => {
+      .then(([loaded, prices]) => {
         if (cancelled) return
-        const loaded = collection?.features ?? []
         setFeatures(loaded)
         setPriceBook(prices ?? EMPTY_PRICE_BOOK)
         // Filter options are derived once per load, never per filter change.
@@ -96,6 +111,34 @@ export default function App() {
 
     return () => {
       cancelled = true
+    }
+  }, [])
+
+  // An approval elsewhere shows up here without a reload. Realtime honours the
+  // same policies, so only approved rows ever arrive.
+  useEffect(() => {
+    const client = supabase
+    if (!client) return
+    const channel = client
+      .channel('flows-approved')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'flows' },
+        () => {
+          fetchApprovedFlows()
+            .then((loaded) => {
+              setFeatures(loaded)
+              setFilters(allSelected(extractFilterOptions(loaded)))
+            })
+            .catch(() => {
+              // A dropped refresh just leaves the current map in place.
+            })
+        },
+      )
+      .subscribe()
+
+    return () => {
+      void client.removeChannel(channel)
     }
   }, [])
 
