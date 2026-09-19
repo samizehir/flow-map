@@ -13,7 +13,10 @@ import {
   resolveOther,
 } from '../../lib/format'
 
+import type { PriceBook } from '../../lib/valuation'
+
 import AccordionSection from './AccordionSection'
+import AutoValuation from './AutoValuation'
 import FieldGroup from './FieldGroup'
 import FieldRow from './FieldRow'
 import RefBlock from './RefBlock'
@@ -36,6 +39,10 @@ interface SectionProps {
   onToggle: (id: string) => void
 }
 
+interface FlowSectionProps extends SectionProps {
+  priceBook: PriceBook
+}
+
 /* -------------------------------------------------------------------------
    Each section is memoised separately so expanding or collapsing one does not
    re-render the other six.
@@ -43,9 +50,10 @@ interface SectionProps {
 
 const SectionFlow = memo(function SectionFlow({
   properties,
+  priceBook,
   isOpen,
   onToggle,
-}: SectionProps) {
+}: FlowSectionProps) {
   const period = properties.quantitative_period
   const periodText = isEmpty(period)
     ? ''
@@ -74,6 +82,8 @@ const SectionFlow = memo(function SectionFlow({
         prominent
       />
       <FieldRow label="Period" value={periodText} />
+
+      <AutoValuation properties={properties} priceBook={priceBook} />
 
       <FieldGroup heading="Details">
         <TextBlock value={properties.qualitative_details} />
@@ -322,12 +332,13 @@ const SectionTransparency = memo(function SectionTransparency({
 
 export interface SidebarProps {
   feature: FlowFeature | null
+  priceBook: PriceBook
   onClose: () => void
 }
 
 const DEFAULT_OPEN = { s1: true } as Record<string, boolean>
 
-export default function Sidebar({ feature, onClose }: SidebarProps) {
+export default function Sidebar({ feature, priceBook, onClose }: SidebarProps) {
   const isOpen = feature !== null
 
   // Hold on to the last selected flow so the panel keeps its content while it
@@ -376,7 +387,7 @@ export default function Sidebar({ feature, onClose }: SidebarProps) {
       <SidebarHeader properties={properties} onClose={onClose} />
 
       <div className="sidebar__scroll" ref={scrollRef}>
-        <SectionFlow {...sectionProps} isOpen={!!openSections.s1} />
+        <SectionFlow {...sectionProps} priceBook={priceBook} isOpen={!!openSections.s1} />
         <SectionOwnership {...sectionProps} isOpen={!!openSections.s2} />
         <SectionDestination {...sectionProps} isOpen={!!openSections.s3} />
         <SectionMobility {...sectionProps} isOpen={!!openSections.s4} />

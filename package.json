@@ -8,7 +8,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:prices": "node scripts/build-prices.mjs",
+    "check:valuation": "node --experimental-strip-types scripts/check-valuation.mjs"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

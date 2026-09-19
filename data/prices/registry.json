@@ -1,0 +1,51 @@
+{
+  "_readme": [
+    "Commodity registry. This is the single source of truth for which commodities",
+    "Flow Map can value automatically and which require a hand-entered figure.",
+    "",
+    "To add a standard commodity:",
+    "  1. Drop its price series CSV in this folder (FRED format: a date column and",
+    "     one value column, monthly, first-of-month).",
+    "  2. Add an entry below with valuation: \"auto\".",
+    "  3. Run  npm run build:prices",
+    "",
+    "No application code changes are needed - the app reads public/prices.json.",
+    "",
+    "aliases are matched against the free-text resource_type after lowercasing and",
+    "stripping non-alphanumerics. They deliberately include misspellings that occur",
+    "in the existing survey data (the demo record says \"Alumium\")."
+  ],
+  "commodities": [
+    {
+      "id": "aluminium",
+      "label": "Aluminium",
+      "aliases": [
+        "aluminium",
+        "aluminum",
+        "alumium",
+        "aluminim",
+        "alu",
+        "aluminium ingots",
+        "aluminium ingot",
+        "primary aluminium"
+      ],
+      "valuation": "auto",
+      "file": "aluminium-PALUMUSDM.csv",
+      "series": "PALUMUSDM",
+      "seriesLabel": "Global price of Aluminum",
+      "source": "FRED / IMF Primary Commodity Prices",
+      "sourceUrl": "https://fred.stlouisfed.org/series/PALUMUSDM",
+      "currency": "USD",
+      "priceUnit": "Metric Ton",
+      "frequency": "monthly"
+    },
+    {
+      "id": "employment",
+      "label": "Employment",
+      "aliases": ["employment", "employment flow", "jobs", "labour", "labor"],
+      "valuation": "manual",
+      "manualReason": "Wages and on-costs are employer- and region-specific; there is no standard traded price per job.",
+      "quantityUnit": "Jobs"
+    }
+  ]
+}

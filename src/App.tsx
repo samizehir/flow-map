@@ -15,6 +15,7 @@ import {
   noneSelected,
   offCount as countOff,
 } from './lib/filters'
+import { EMPTY_PRICE_BOOK, type PriceBook } from './lib/valuation'
 import type {
   Breakpoint,
   FilterCategory,
@@ -48,6 +49,7 @@ function useBreakpoint(): Breakpoint {
 
 export default function App() {
   const [features, setFeatures] = useState<FlowFeature[]>([])
+  const [priceBook, setPriceBook] = useState<PriceBook>(EMPTY_PRICE_BOOK)
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -65,15 +67,23 @@ export default function App() {
   useEffect(() => {
     let cancelled = false
 
-    fetch(`${import.meta.env.BASE_URL}flows.geojson`)
-      .then((response) => {
-        if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
-        return response.json() as Promise<FlowCollection>
-      })
-      .then((collection) => {
+    const load = async (path: string) => {
+      const response = await fetch(`${import.meta.env.BASE_URL}${path}`)
+      if (!response.ok) throw new Error(`${path}: ${response.status} ${response.statusText}`)
+      return response.json()
+    }
+
+    // Flows are required; prices are not. A missing or broken price book costs
+    // the automatic valuation panel, not the map.
+    Promise.all([
+      load('flows.geojson') as Promise<FlowCollection>,
+      (load('prices.json') as Promise<PriceBook>).catch(() => EMPTY_PRICE_BOOK),
+    ])
+      .then(([collection, prices]) => {
         if (cancelled) return
         const loaded = collection?.features ?? []
         setFeatures(loaded)
+        setPriceBook(prices ?? EMPTY_PRICE_BOOK)
         // Filter options are derived once per load, never per filter change.
         setFilters(allSelected(extractFilterOptions(loaded)))
         setLoading(false)
@@ -231,7 +241,11 @@ export default function App() {
           lifted={sheetOpen}
         />
 
-        <Sidebar feature={selectedFeature} onClose={handleCloseSidebar} />
+        <Sidebar
+          feature={selectedFeature}
+          priceBook={priceBook}
+          onClose={handleCloseSidebar}
+        />
       </div>
     </div>
   )

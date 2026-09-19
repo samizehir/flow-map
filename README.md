@@ -27,6 +27,40 @@ To regenerate the GeoJSON from source data:
 Requires the shapefile and CSV exports in the expected locations. See the script
 and `data/README.md` for details.
 
+To rebuild the commodity price book, and check the valuation engine against it:
+
+    npm run build:prices
+    npm run check:valuation
+
+## Automatic valuation
+
+Flows whose resource matches a standard commodity are valued from a monthly
+price series instead of by hand:
+
+    financial value = quantity (converted to the price's unit) x unit price
+
+The demo aluminium flow reproduces the hand-calculated figure to 0.074% —
+358,000 Mt at the 2022 calendar-year average of USD 2,706.99/Mt gives
+USD 969,102,420, against the USD 968,390,000 recorded from Statista.
+
+Commodities are split two ways in `data/prices/registry.json`: `auto` ones have
+a price series, `manual` ones (employment, for instance) have no traded price
+and require a hand-entered figure. Adding a commodity is a CSV plus a registry
+entry — no code changes. See `data/prices/README.md`.
+
+**The pricing date is a choice, not a detail.** The same 358,000 Mt is worth
+USD 969.1M at the 2022 annual average and USD 894.1M at its June 2024
+submission month — an 8.4% spread. The survey schema has no field recording the
+period a quantity refers to, and the submission date is not the data date, so
+the basis is currently selected in the sidebar. A dedicated field for it is the
+main schema gap the replacement entry form needs to close.
+
+The engine refuses rather than guessing: out-of-range dates, gaps in a series,
+unconvertible units, manual commodities and non-positive quantities all return
+an error the caller must handle. Partly-covered periods still return an average
+but flag themselves as partial. Every result carries a citation naming the
+series, source and months averaged.
+
 ## Build
 
     npm run build
