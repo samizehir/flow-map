@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import 'leaflet/dist/leaflet.css'
 import './index.css'
 
-import App from './App'
+import Root from './Root'
 
 const container = document.getElementById('root')
 if (!container) throw new Error('Root element #root not found in index.html')
@@ -14,4 +14,4 @@ if (!container) throw new Error('Root element #root not found in index.html')
 // where it is pure noise. The layer code in FlowMap cleans up properly on
 // unmount either way, so re-enabling StrictMode is a one-line change if you
 // want the extra checks.
-createRoot(container).render(<App />)
+createRoot(container).render(<Root />)

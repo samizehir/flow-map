@@ -24,6 +24,9 @@ function Header() {
       <h1 className="app-header__title">Flow Map</h1>
       <span className="app-header__subtitle">Natural resource flows</span>
       <div className="app-header__spacer" />
+      <a className="app-header__link" href="#/add">
+        + Add flow
+      </a>
     </header>
   )
 }

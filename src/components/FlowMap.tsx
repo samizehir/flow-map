@@ -305,7 +305,20 @@ function FlowLayer({
       // Bound to both event targets for the same reason they both take clicks.
       for (const target of [group.hit, group.line]) {
         if (isMobile) {
+          // bindTooltip attaches a focus listener to the path element that
+          // dereferences layer._tooltip with no null check, and unbindTooltip
+          // nulls _tooltip without detaching it. Focusing a path after a
+          // desktop-to-mobile resize would then throw, so drop the listener
+          // along with the tooltip.
+          const element = (target as unknown as { getElement?: () => Element | null })
+            .getElement?.()
           target.unbindTooltip()
+          if (element) {
+            // Leaflet implements off(element, types) as a batch removal, but
+            // @types/leaflet only declares the handler-specific overloads.
+            const off = L.DomEvent.off as unknown as (el: Element, types: string) => void
+            off(element, 'focus')
+          }
           continue
         }
         const resource = resourceTypeLabel(feature.properties) || 'Flow'
