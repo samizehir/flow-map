@@ -141,6 +141,19 @@ button {
   pointer-events: none;
 }
 
+/* Leaflet focuses an interactive path on click, and the browser then draws a
+   focus ring around its *bounding box* - for a flow spanning half the globe
+   that is a huge stray rectangle. Suppress it for pointer input but keep a real
+   indicator for keyboard users. */
+.leaflet-container path.leaflet-interactive:focus {
+  outline: none;
+}
+
+.leaflet-container path.leaflet-interactive:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .flow-arrow svg {
   display: block;
   overflow: visible;
