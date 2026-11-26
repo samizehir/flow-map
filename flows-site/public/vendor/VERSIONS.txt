@@ -2,3 +2,4 @@ d3-force@3.0.0, d3-quadtree@3.0.1, d3-dispatch@3.0.1, d3-timer@3.0.1
 marked@18.2.0 (MIT)
 dompurify@3.4.17 (MPL-2.0 or Apache-2.0)
 @fontsource-variable/source-serif-4@5.3.1 (Source Serif 4: SIL OFL 1.1)
+@fontsource/ibm-plex-mono@5.3.0 (IBM Plex Mono: SIL OFL 1.1)

@@ -2,7 +2,7 @@
 
 import { api, adminKey } from './api.js';
 import { h, clear, $, byline, storage } from './dom.js';
-import { authorKey, buildIndex, facets, highlightFor, search } from './graph.js';
+import { authorKey, buildIndex, degree, facets, highlightFor, search } from './graph.js';
 import { createMap } from './map.js';
 import { renderReader } from './reader.js';
 import { mountArticleForm } from './form.js';
@@ -25,6 +25,8 @@ const els = {
   empty: $('#empty'),
   notice: $('#notice'),
   siteTitle: $('#site-title'),
+  legendCount: $('#legend-count'),
+  themeToggle: $('#theme-toggle'),
   adminLink: $('#admin-link'),
 };
 
@@ -40,21 +42,40 @@ const state = {
   lastFetch: 0,
   signature: '',
   returnFocus: null,
+  guardUntil: 0,
 };
 
 const map = createMap(els.map, {
-  onSelect: (id) => (id ? select(id) : state.drawer === 'reader' && closeDrawer()),
+  onSelect: (id) => {
+    if (!id) return state.drawer === 'reader' && closeDrawer();
+    // Backstop against a tap "falling through" into the panel that just opened under it.
+    state.guardUntil = performance.now() + 450;
+    select(id);
+  },
   insets: drawerInsets,
 });
+els.drawer.addEventListener(
+  'click',
+  (e) => {
+    if (performance.now() < state.guardUntil && !e.target.closest('#drawer-close')) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  },
+  true,
+);
 
 // --- drawer --------------------------------------------------------------------
 
 const topbar = $('.topbar');
+const controls = $('.map-controls');
 function drawerInsets() {
   // The map is drawn under the top bar; keep content out from beneath it.
   let top = topbar.getBoundingClientRect().bottom;
   if (!els.activeFilters.hidden) top = Math.max(top, els.activeFilters.getBoundingClientRect().bottom + 4);
-  if (els.drawer.hidden) return { top, right: 0, bottom: 0 };
+  // On phones the key and zoom strip take a band along the bottom: keep the map above it.
+  const chrome = mobile.matches ? Math.max(els.legend.offsetHeight, controls.offsetHeight) + 24 : 0;
+  if (els.drawer.hidden) return { top, right: 0, bottom: chrome };
   return mobile.matches ? { top, right: 0, bottom: els.drawer.offsetHeight } : { top, right: els.drawer.offsetWidth, bottom: 0 };
 }
 
@@ -84,10 +105,13 @@ function closeDrawer({ push = true } = {}) {
   if (wasSelected && state.returnFocus === wasSelected) map.focusNode(wasSelected);
 }
 
+// CSS insets track the drawer only (they lift the controls and toasts above it).
 function syncInsets() {
-  const inset = drawerInsets();
-  document.documentElement.style.setProperty('--inset-bottom', `${inset.bottom}px`);
-  document.documentElement.style.setProperty('--inset-right', `${inset.right}px`);
+  const open = !els.drawer.hidden;
+  const bottom = open && mobile.matches ? els.drawer.offsetHeight : 0;
+  const right = open && !mobile.matches ? els.drawer.offsetWidth : 0;
+  document.documentElement.style.setProperty('--inset-bottom', `${bottom}px`);
+  document.documentElement.style.setProperty('--inset-right', `${right}px`);
 }
 
 els.drawerClose.addEventListener('click', () => closeDrawer());
@@ -322,7 +346,7 @@ function renderActiveFilters() {
   if (!chips.length) return;
   els.activeFilters.append(h('span', { class: 'hint', text: 'Showing:' }));
   for (const c of chips) {
-    els.activeFilters.append(h('button', { type: 'button', class: 'chip chip-on', 'aria-label': `Remove filter ${c.label}`, onclick: () => setFilter(c.kind, c.value, false) }, c.label, h('span', { 'aria-hidden': 'true', text: ' ×' })));
+    els.activeFilters.append(h('button', { type: 'button', class: 'chip chip-on', 'aria-label': `Remove filter ${c.label}`, onclick: () => setFilter(c.kind, c.value, false) }, c.label, h('span', { class: 'chip-x', 'aria-hidden': 'true', text: '×' })));
   }
   els.activeFilters.append(
     h('button', {
@@ -373,13 +397,20 @@ $('#zoom-in').addEventListener('click', () => map.zoomBy(1.35));
 $('#zoom-out').addEventListener('click', () => map.zoomBy(1 / 1.35));
 $('#zoom-fit').addEventListener('click', () => map.fit(state.matched?.size ? { ids: state.matched } : {}));
 
-$('#theme-toggle').addEventListener('click', () => {
-  const root = document.documentElement;
-  const current = root.dataset.theme || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  const next = current === 'dark' ? 'light' : 'dark';
-  root.dataset.theme = next;
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+const currentTheme = () => document.documentElement.dataset.theme || (systemDark.matches ? 'dark' : 'light');
+function labelThemeToggle() {
+  // The button names where it takes you: "Night" by day, "Day" by night.
+  els.themeToggle.textContent = currentTheme() === 'dark' ? 'Day' : 'Night';
+}
+els.themeToggle.addEventListener('click', () => {
+  const next = currentTheme() === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
   local.set('tf-theme', next);
+  labelThemeToggle();
 });
+systemDark.addEventListener('change', labelThemeToggle);
+labelThemeToggle();
 
 document.addEventListener('keydown', (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
@@ -416,6 +447,10 @@ function useGraph(graph, { animate = false } = {}) {
   state.facets = facets(graph.articles);
   map.setData(state.index, { animate });
   els.empty.hidden = graph.articles.length > 0;
+  const n = graph.articles.length;
+  const f = state.index.edges.length;
+  els.legendCount.textContent = `${n} piece${n === 1 ? '' : 's'}, ${f} flow${f === 1 ? '' : 's'}`;
+  els.legend.classList.toggle('no-hubs', !graph.articles.some((a) => degree(state.index, a.id) >= 4));
   if (state.selected && !state.index.byId.has(state.selected)) closeDrawer();
   else if (state.selected) map.setState({ highlight: highlightFor(state.index, state.selected) });
   applyFilters();

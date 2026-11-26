@@ -16,21 +16,22 @@
   <a class="skip-link" href="#search">Skip to search</a>
 
   <header class="topbar">
-    <a class="site-title" href="/" id="site-title">Thought Flows</a>
+    <div class="title-block">
+      <a class="site-title" href="/" id="site-title">Thought Flows</a>
+      <span class="tagline">a map of writing, and where its ideas go</span>
+    </div>
     <div class="search-wrap" role="search">
       <label class="visually-hidden" for="search">Search articles</label>
-      <input id="search" type="search" placeholder="Search titles, pen names, tags" autocomplete="off" spellcheck="false"
+      <input id="search" type="search" placeholder="Find a piece, a pen name, a tag…" autocomplete="off" spellcheck="false"
              role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results">
       <ul id="search-results" class="search-results" role="listbox" aria-label="Matching articles" hidden></ul>
     </div>
-    <button id="filter-button" type="button" class="button small ghost" aria-expanded="false" aria-controls="filter-panel">Filter</button>
+    <button id="filter-button" type="button" class="button small ghost" aria-expanded="false" aria-controls="filter-panel">Filter <span aria-hidden="true">▾</span></button>
     <nav class="topnav" aria-label="Site">
       <a href="/submit" class="button small primary">Submit</a>
       <a href="/about" class="nav-link">About</a>
       <a href="/admin" class="nav-link" id="admin-link" hidden>Admin</a>
-      <button id="theme-toggle" type="button" class="icon-button" aria-label="Switch between light and dark" title="Light / dark">
-        <svg viewBox="0 0 20 20" aria-hidden="true" width="18" height="18"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor"/></svg>
-      </button>
+      <button id="theme-toggle" type="button" class="nav-link theme-toggle" title="Switch between day and night">Night</button>
     </nav>
   </header>
 
@@ -48,21 +49,26 @@
   </div>
 
   <div id="legend" class="legend" aria-hidden="true">
-    <span class="legend-item"><svg width="26" height="10" viewBox="0 0 26 10"><line x1="1" y1="5" x2="19" y2="5" class="lg-line"/><path d="M25 5 L18 1.7 L19.5 5 L18 8.3 Z" class="lg-head"/></svg>builds on</span>
+    <span class="legend-title">Key</span>
+    <span class="legend-item"><svg width="26" height="12" viewBox="0 0 26 12"><path d="M1 8 Q10 2 19 6" class="lg-line"/><path d="M25 7.6 L18.2 3.6 L19.4 6.6 L17.4 9.4 Z" class="lg-head"/></svg>builds on</span>
+    <span class="legend-item lg-plain"><svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="4.6" class="lg-origin"/></svg>starts a thread</span>
+    <span class="legend-item lg-plain"><svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="4.6" class="lg-ring"/></svg>builds on others</span>
+    <span class="legend-item lg-plain lg-hub-item"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.4" class="lg-ring"/><circle cx="8" cy="8" r="7.2" class="lg-ring lg-thin"/></svg>a hub</span>
     <span class="legend-item lg-sel"><i class="lg-dot lg-up"></i>prior flows</span>
     <span class="legend-item lg-sel"><i class="lg-dot lg-down"></i>onward flows</span>
+    <span class="legend-count" id="legend-count"></span>
   </div>
 
   <aside id="drawer" class="drawer" aria-label="Reading panel" hidden>
     <div class="drawer-bar">
       <button id="drawer-expand" type="button" class="sheet-handle" aria-label="Expand panel" aria-expanded="false"><span></span></button>
-      <button id="drawer-close" type="button" class="icon-button" aria-label="Close panel">×</button>
+      <button id="drawer-close" type="button" class="close-button" aria-label="Close panel">close <span aria-hidden="true">×</span></button>
     </div>
     <div id="drawer-body" class="drawer-body"></div>
   </aside>
 
   <div id="empty" class="empty-state" hidden>
-    <p>No pieces on the map yet.</p>
+    <p>The map is blank paper for now.</p>
     <p><a href="/submit" class="button primary">Submit the first one</a></p>
   </div>
 

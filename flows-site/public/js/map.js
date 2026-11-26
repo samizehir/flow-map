@@ -9,7 +9,10 @@ import { createSimulation, settle } from './layout.js';
 const MIN_K = 0.15;
 const MAX_K = 4;
 const LABEL_K = 0.45; // below this zoom, labels show only on hover / selection
-const LABEL_H = 16; // label box height in screen pixels, for collision checks
+const LABEL_H = 18; // label box height in screen pixels, for collision checks
+const LABEL_PX = 13.5; // label size in screen pixels (must match .node-label in site.css)
+const CURVE = 0.13; // how far ties bow away from a straight line, as a share of their length
+const GRID = 28; // graph-paper spacing at zoom 1
 const HEAD = 7; // arrowhead length in map units
 const PARTICLE_PERIOD = 26; // must match the dash period in site.css
 
@@ -38,6 +41,11 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
   function applyTransform() {
     viewport.setAttribute('transform', `translate(${t.x},${t.y}) scale(${t.k})`);
     svg.style.setProperty('--k', String(t.k));
+    // The graph-paper dots move and scale with the map; zoomed far out they thin to every other line.
+    let grid = GRID * t.k;
+    while (grid < 14) grid *= 2;
+    container.style.backgroundSize = `${grid}px ${grid}px`;
+    container.style.backgroundPosition = `${t.x}px ${t.y}px`;
     if (t.k !== lastK) {
       lastK = t.k;
       scheduleLabels();
@@ -54,7 +62,7 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
     if (n.labelW === undefined) {
       if (!labelFont) {
         const cs = getComputedStyle(n.labelEl);
-        labelFont = `${cs.fontWeight} 12.5px ${cs.fontFamily}`;
+        labelFont = `${cs.fontStyle} ${cs.fontWeight} ${LABEL_PX}px ${cs.fontFamily}`;
       }
       measure.font = labelFont;
       n.labelW = measure.measureText(n.labelEl.textContent).width + 4;
@@ -107,6 +115,14 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
         n.labelEl.setAttribute('x', left ? -(n.r + 5) : n.r + 5);
         n.labelEl.setAttribute('text-anchor', left ? 'end' : 'start');
       }
+      if (n.id === selected && side) {
+        // A highlighter stroke behind the selected title, sized in screen pixels.
+        const w = (labelWidth(n) + 6) / k;
+        n.markEl.setAttribute('x', left ? -(n.r + 5) - w + 3 / k : n.r + 5 - 3 / k);
+        n.markEl.setAttribute('y', -9 / k);
+        n.markEl.setAttribute('width', w);
+        n.markEl.setAttribute('height', 17 / k);
+      }
     }
   }
   let labelFrame = null;
@@ -143,26 +159,33 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
       n.el.setAttribute('transform', `translate(${n.px},${n.py})`);
     }
     for (const e of edges) {
+      // Ties bow gently to one side (always the same side relative to their direction,
+      // so a pair of pieces that build on each other draw two separate arcs).
       const a = e.source;
       const b = e.target;
       const dx = b.px - a.px;
       const dy = b.py - a.py;
       const len = Math.hypot(dx, dy) || 1;
-      const ux = dx / len;
-      const uy = dy / len;
-      const x1 = a.px + ux * (a.r + 1.5);
-      const y1 = a.py + uy * (a.r + 1.5);
+      const cx = (a.px + b.px) / 2 - (dy / len) * len * CURVE;
+      const cy = (a.py + b.py) / 2 + (dx / len) * len * CURVE;
+      const sx = cx - a.px;
+      const sy = cy - a.py;
+      const sl = Math.hypot(sx, sy) || 1;
+      const x1 = a.px + (sx / sl) * (a.r + 1.5);
+      const y1 = a.py + (sy / sl) * (a.r + 1.5);
+      const ex = b.px - cx;
+      const ey = b.py - cy;
+      const el = Math.hypot(ex, ey) || 1;
+      const ux = ex / el;
+      const uy = ey / el;
       const tipX = b.px - ux * (b.r + 2);
       const tipY = b.py - uy * (b.r + 2);
       const x2 = tipX - ux * (HEAD - 1.5);
       const y2 = tipY - uy * (HEAD - 1.5);
-      for (const line of [e.line, e.flow]) {
-        line.setAttribute('x1', x1);
-        line.setAttribute('y1', y1);
-        line.setAttribute('x2', x2);
-        line.setAttribute('y2', y2);
-      }
-      e.head.setAttribute('transform', `translate(${tipX},${tipY}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI})`);
+      const d = `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`;
+      e.line.setAttribute('d', d);
+      e.flow.setAttribute('d', d);
+      e.head.setAttribute('transform', `translate(${tipX},${tipY}) rotate(${(Math.atan2(uy, ux) * 180) / Math.PI})`);
     }
   }
 
@@ -170,8 +193,8 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
     clear(edgeLayer);
     clear(nodeLayer);
     for (const e of edges) {
-      e.line = s('line', { class: 'edge-line' });
-      e.flow = s('line', { class: 'edge-flow' });
+      e.line = s('path', { class: 'edge-line' });
+      e.flow = s('path', { class: 'edge-flow' });
       // Each edge's particles start at a different phase so they don't march in step.
       e.flow.style.animationDelay = `${-((hash32(e.key) % 1000) / 1000) * 3.2}s`;
       e.head = s('path', { class: 'edge-head', d: `M0,0 L${-HEAD},-3.3 L${-HEAD + 1.5},0 L${-HEAD},3.3 Z` });
@@ -182,10 +205,14 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
     for (const n of nodes) {
       const a = n.article;
       const label = a.title.length > maxChars ? `${a.title.slice(0, maxChars - 2).trimEnd()}…` : a.title;
+      // The mark says what a piece does: a filled dot starts a thread (nothing upstream),
+      // a ring builds on others, a second ring marks a hub, a dashed ring stands alone.
+      const deg = degree(index, n.id);
+      const role = deg === 0 ? 'alone' : index.parents.get(n.id).length === 0 ? 'origin' : 'builds';
       n.el = s(
         'g',
         {
-          class: 'node',
+          class: ['node', `role-${role}`, deg >= 4 && 'is-hub'],
           tabindex: '0',
           role: 'button',
           'aria-label': `${a.title}, by ${a.pen_name}`,
@@ -193,7 +220,9 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
         },
         s('circle', { class: 'node-hit', r: Math.max(n.r + 6, 16) }),
         s('circle', { class: 'node-halo', r: n.r + 7 }),
+        deg >= 4 ? s('circle', { class: 'node-ring', r: n.r + 3.5 }) : null,
         s('circle', { class: 'node-dot', r: n.r }),
+        (n.markEl = s('rect', { class: 'node-mark' })),
         (n.labelEl = s('text', { class: 'node-label', x: n.r + 5, dy: '0.35em', text: label })),
       );
       n.labelSide = false;
@@ -489,14 +518,28 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
     }
     if (gesture?.type === 'node') {
       if (gesture.dragging) releaseNode(gesture.node);
-      else if (e.type === 'pointerup') onSelect(gesture.node.id);
+      else if (e.type === 'pointerup') {
+        // On touch screens the tap's follow-up click would land on whatever the
+        // reading panel just put under the finger; cancel it (see touchend below).
+        if (e.pointerType === 'touch') swallowClick = true;
+        onSelect(gesture.node.id);
+      }
       svg.classList.remove('dragging');
     } else if (gesture?.type === 'pan' && !gesture.moved && e.type === 'pointerup') {
       onSelect(null);
     }
     gesture = null;
   }
+  let swallowClick = false;
   svg.addEventListener('pointerup', endPointer);
+  svg.addEventListener(
+    'touchend',
+    (e) => {
+      if (swallowClick) e.preventDefault();
+      swallowClick = false;
+    },
+    { passive: false },
+  );
   svg.addEventListener('pointercancel', endPointer);
   svg.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !gesture && hideTooltip());
 

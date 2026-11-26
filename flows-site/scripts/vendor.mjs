@@ -46,6 +46,13 @@ for (const style of ['normal', 'italic']) {
   }
 }
 
+// IBM Plex Mono (SIL Open Font License), for labels and metadata. Latin only.
+const monoDir = nm('@fontsource/ibm-plex-mono/files');
+for (const weight of ['400', '500']) {
+  const f = `ibm-plex-mono-latin-${weight}-normal.woff2`;
+  copyFileSync(join(monoDir, f), out(`fonts/${f}`));
+}
+
 writeFileSync(
   out('vendor/VERSIONS.txt'),
   [
@@ -53,6 +60,7 @@ writeFileSync(
     `marked@${version('marked')} (MIT)`,
     `dompurify@${version('dompurify')} (MPL-2.0 or Apache-2.0)`,
     `@fontsource-variable/source-serif-4@${version('@fontsource-variable/source-serif-4')} (Source Serif 4: SIL OFL 1.1)`,
+    `@fontsource/ibm-plex-mono@${version('@fontsource/ibm-plex-mono')} (IBM Plex Mono: SIL OFL 1.1)`,
     '',
   ].join('\n'),
 );

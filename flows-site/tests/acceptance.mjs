@@ -334,6 +334,8 @@ try {
     return { top: r.top, bottom: r.bottom, width: r.width, h: innerHeight };
   });
   check('Phones: the reader is a bottom sheet', sheet.bottom === sheet.h && sheet.top > 100 && sheet.width === 360, JSON.stringify(sheet));
+  await mob.waitForTimeout(500);
+  check('Phones: tapping a node doesn\'t also tap whatever opens beneath the finger', await mob.locator('#active-filters').isHidden());
   await mob.screenshot({ path: join(SHOTS, '8-phone-dark-reader.png') });
   await mob.goto(BASE + '/submit');
   await mob.waitForSelector('.article-form');

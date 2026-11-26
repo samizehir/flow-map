@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@fontsource-variable/source-serif-4": "5.3.1",
+    "@fontsource/ibm-plex-mono": "5.3.0",
     "d3-dispatch": "3.0.1",
     "d3-force": "3.0.0",
     "d3-quadtree": "3.0.1",

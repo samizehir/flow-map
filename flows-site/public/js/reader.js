@@ -12,20 +12,30 @@ export function renderReader(root, { article, index, hl, onSelect, onTag, onAuth
   clear(root);
   const heading = h('h1', { class: 'reader-title', tabindex: '-1', text: article.title });
 
+  const running = h(
+    'p',
+    { class: 'running-head' },
+    h('time', { datetime: article.created_at, text: formatDate(article.created_at) }),
+    article.updated_at ? h('span', { class: 'updated', text: ` · edited ${formatDate(article.updated_at)}` }) : null,
+    article.sample ? h('span', { class: 'stamp', text: 'sample' }) : null,
+  );
+
   const meta = h(
     'p',
     { class: 'byline' },
+    h('span', { class: 'by', text: 'by ' }),
     h('button', { type: 'button', class: 'link-button', title: 'Show only this author’s pieces', onclick: () => onAuthor(article) }, byline(article)),
-    h('span', { class: 'sep', 'aria-hidden': 'true', text: ' · ' }),
-    h('time', { datetime: article.created_at, text: formatDate(article.created_at) }),
-    article.updated_at ? h('span', { class: 'updated', text: ` · edited ${formatDate(article.updated_at)}` }) : null,
   );
 
   const tags = article.tags?.length
     ? h(
-        'ul',
-        { class: 'tag-list', 'aria-label': 'Tags' },
-        article.tags.map((tag) => h('li', {}, h('button', { type: 'button', class: 'chip', title: `Show pieces tagged “${tag}”`, onclick: () => onTag(tag), text: tag }))),
+        'p',
+        { class: 'filed' },
+        h('span', { class: 'filed-label', text: 'filed under ' }),
+        article.tags.map((tag, i) => [
+          i ? h('span', { class: 'sep', text: ', ' }) : null,
+          h('button', { type: 'button', class: 'tag-link', title: `Show pieces tagged “${tag}”`, onclick: () => onTag(tag), text: tag }),
+        ]),
       )
     : null;
 
@@ -35,7 +45,7 @@ export function renderReader(root, { article, index, hl, onSelect, onTag, onAuth
     h(
       'header',
       { class: 'reader-head' },
-      article.sample ? h('p', { class: 'kicker', text: 'Sample article' }) : null,
+      running,
       heading,
       meta,
       tags,
@@ -43,8 +53,8 @@ export function renderReader(root, { article, index, hl, onSelect, onTag, onAuth
     h(
       'section',
       { class: 'lineage', 'aria-label': 'How this piece connects' },
-      flowList({ kind: 'up', title: 'Prior flows', empty: 'Nothing upstream: this is where these ideas start on the map.', direct: index.parents.get(article.id), all: hl.upDistance, index, onSelect }),
-      flowList({ kind: 'down', title: 'Onward flows', empty: 'Nothing downstream yet.', direct: index.children.get(article.id), all: hl.downDistance, index, onSelect }),
+      flowList({ kind: 'up', title: 'prior flows', arrow: '←', empty: 'Nothing upstream: this is where these ideas start on the map.', direct: index.parents.get(article.id), all: hl.upDistance, index, onSelect }),
+      flowList({ kind: 'down', title: 'onward flows', arrow: '→', empty: 'Nothing downstream yet.', direct: index.children.get(article.id), all: hl.downDistance, index, onSelect }),
       hl.loops ? h('p', { class: 'loop-note', text: '↻ This piece sits in a loop: ideas that flow out of it come back to it.' }) : null,
     ),
     prose,
@@ -62,10 +72,10 @@ export function renderReader(root, { article, index, hl, onSelect, onTag, onAuth
   return heading;
 }
 
-function flowList({ kind, title, empty, direct, all, index, onSelect }) {
+function flowList({ kind, title, arrow, empty, direct, all, index, onSelect }) {
   const section = h('div', { class: `flows flows-${kind}` });
   const count = direct.length;
-  section.append(h('h2', {}, h('span', { class: `swatch swatch-${kind}`, 'aria-hidden': 'true' }), title, h('span', { class: 'count', text: count ? ` ${count}` : '' })));
+  section.append(h('h2', {}, h('span', { class: 'flow-arrow', 'aria-hidden': 'true', text: arrow }), title, h('span', { class: 'count', text: count ? String(count) : '' })));
   if (!count) {
     section.append(h('p', { class: 'empty', text: empty }));
     return section;
@@ -76,7 +86,7 @@ function flowList({ kind, title, empty, direct, all, index, onSelect }) {
       'li',
       {},
       h('button', { type: 'button', class: 'flow-link', onclick: () => onSelect(id), text: a.title }),
-      steps > 1 ? h('span', { class: 'steps', text: ` · ${steps} steps away` }) : null,
+      steps > 1 ? h('span', { class: 'steps', text: ` ${steps} steps` }) : null,
       note ? h('span', { class: 'note', text: note }) : null,
     );
   };

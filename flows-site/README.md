@@ -139,7 +139,7 @@ flows-site/
 │   │   ├── tripcode.js     passphrase → signature key, in the browser
 │   │   └── turnstile.js    loads Turnstile only when a form opens
 │   ├── vendor/             pinned copies of d3-force, marked, DOMPurify (see VERSIONS.txt)
-│   ├── fonts/              Source Serif 4, self-hosted
+│   ├── fonts/              Source Serif 4 and IBM Plex Mono, self-hosted
 │   └── _headers            CSP and privacy headers
 ├── functions/api/          Cloudflare Pages Functions (the API)
 ├── lib/                    server code shared by the functions
@@ -181,6 +181,19 @@ map. The simulation is run to rest before the first paint. When content changes
 in an open tab, the new layout is computed from the current one and the map
 glides into it. Labels are placed so they don't collide; the ones that don't fit
 appear on hover. All parameters are in `public/js/layout.js` (`LAYOUT_DEFAULTS`).
+
+### The look
+
+A cartographer's drafting table rather than an app: warm paper with faint
+graph-paper dots that pan and zoom with the map, hairline ink, square corners and
+no soft shadows. Source Serif 4 for anything you read (map labels in italic), IBM
+Plex Mono for labels and bookkeeping; both are self-hosted. Ties bow gently in
+the direction ideas travel. Node marks carry meaning: a **filled dot** starts a
+thread (nothing upstream), a **ring** builds on others, a **second ring** marks a
+hub (4+ links) and a **dashed ring** stands alone; the key in the corner explains
+them. Upstream is blue, downstream orange, and the selected piece gets a
+highlighter stroke. Colours and fonts are all CSS variables at the top of
+`public/css/site.css`.
 
 ### Signatures
 
@@ -241,7 +254,7 @@ Other commands:
 
 | Command | Does |
 |---|---|
-| `npm run vendor` | Re-copies d3-force, marked, DOMPurify and the font from `node_modules` into `public/` after a version bump. |
+| `npm run vendor` | Re-copies d3-force, marked, DOMPurify and the fonts from `node_modules` into `public/` after a version bump. |
 | `npm run schema` | Regenerates `schema.sql` from `lib/schema.js`. |
 | `npm run clear-samples` | Deletes sample articles from the live database (needs `npx wrangler login`). The admin button does the same. |
 | `npm run clear-samples:local` | The same, for the local database. |
