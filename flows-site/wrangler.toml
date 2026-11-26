@@ -1,0 +1,29 @@
+# Cloudflare Pages configuration for Thought Flows.
+# When deploying, you only need to change the two values marked  <-- EDIT.
+# Secrets (ADMIN_KEY, TURNSTILE_SECRET, SIGNING_SECRET) never go in this file;
+# they are added in the Cloudflare dashboard (see README).
+
+name = "thought-flows"
+compatibility_date = "2025-11-01"
+pages_build_output_dir = "./public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "thought-flows"
+database_id = "00000000-0000-0000-0000-000000000000"   # <-- EDIT: your D1 database ID
+
+[vars]
+SITE_NAME = "Thought Flows"
+TURNSTILE_SITE_KEY = "1x00000000000000000000AA"          # <-- EDIT: your Turnstile site key (this one is Cloudflare's test key)
+# Mixed into every signature. Set once and never change it, or every existing mark changes.
+SITE_SALT = "thought-flows:v1"
+# "false" closes the public submit form (the admin can still publish).
+SUBMISSIONS_OPEN = "true"
+# Public submissions allowed per connection per hour.
+SUBMIT_LIMIT_PER_HOUR = "5"
+
+# Optional: share rate-limit counters across Cloudflare's servers.
+# Create a KV namespace, then uncomment and paste its ID.
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT"
+# id = "your-kv-namespace-id"

@@ -1,0 +1,28 @@
+{
+  "name": "thought-flows",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "A network-map writing site: every article is a node, every idea that carries over is a flow.",
+  "scripts": {
+    "setup": "node scripts/setup-local.mjs",
+    "dev": "wrangler pages dev",
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "node tests/acceptance.mjs",
+    "vendor": "node scripts/vendor.mjs",
+    "schema": "node scripts/write-schema.mjs",
+    "db:init:remote": "wrangler d1 execute thought-flows --remote --file=schema.sql",
+    "clear-samples": "wrangler d1 execute thought-flows --remote --file=scripts/clear-samples.sql",
+    "clear-samples:local": "wrangler d1 execute thought-flows --local --file=scripts/clear-samples.sql"
+  },
+  "devDependencies": {
+    "@fontsource-variable/source-serif-4": "5.3.1",
+    "d3-dispatch": "3.0.1",
+    "d3-force": "3.0.0",
+    "d3-quadtree": "3.0.1",
+    "d3-timer": "3.0.1",
+    "dompurify": "3.4.17",
+    "marked": "18.2.0",
+    "wrangler": "4.159.0"
+  }
+}

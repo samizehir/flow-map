@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Admin · Thought Flows</title>
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/site.css">
+  <script src="/js/theme.js"></script>
+  <script type="module" src="/js/admin.js"></script>
+</head>
+<body>
+  <div class="page admin-page">
+    <header class="page-head">
+      <a class="site-title" href="/">Thought Flows</a>
+      <span class="badge">admin</span>
+      <nav class="topnav" aria-label="Site">
+        <a href="/" class="nav-link">Map</a>
+        <a href="/submit" class="button small primary">Submit as admin</a>
+      </nav>
+    </header>
+    <main id="admin" aria-live="polite">
+      <p class="hint">Loading…</p>
+    </main>
+  </div>
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

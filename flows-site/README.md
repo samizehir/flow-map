@@ -1,0 +1,273 @@
+# Thought Flows
+
+A free, publicly hosted writing site where the home page **is** a network map.
+Every article is a circle; every arrow is an idea carried from one piece into
+the next (*A → B* means B builds on A). Select a piece to read it: everything
+upstream lights up blue, everything downstream orange, and the rest fades.
+
+- **Anyone can submit**, on the site, with no account or email. Pieces wait for your approval.
+- **Pseudonymous.** A pen name per piece, plus an optional passphrase that produces a mark (`◆K3F9QX2A`) proving later pieces come from the same author.
+- **Authors can edit or withdraw** their own pieces with that passphrase. Edits are approved before they go live.
+- **Full text, a link out, or both.** A piece can live here, or be a summary pointing to Substack or a blog.
+- **The map arranges itself.** Linked pieces, and pieces that share neighbours and tags, drift together. The layout is the same on every visit and only changes when content does.
+- **Private by design.** No IP addresses, user agents, cookies, analytics or third-party fonts. It works in Tor Browser.
+
+It runs entirely on Cloudflare's free tier: Pages (hosting), Pages Functions (API), D1 (database) and Turnstile (spam check).
+
+---
+
+## Deploy it (no coding needed)
+
+You need a GitHub account (you have one: this repository) and a free Cloudflare
+account. It takes about 20 minutes. Cloudflare's dashboard changes its wording
+now and then; if a button is named slightly differently, look for the closest match.
+
+### 1. Create a Cloudflare account
+
+Go to <https://dash.cloudflare.com/sign-up> and sign up. The free plan is all you need.
+
+### 2. Create the database
+
+1. In the Cloudflare dashboard, open **Storage & Databases → D1 SQL Database**.
+2. Click **Create database**. Name it `thought-flows` and click **Create**.
+3. On the database page, copy the **Database ID** (a long code like `3f2a…-…`). Keep it handy for step 4.
+
+You don't need to create any tables: the site sets the database up the first
+time it runs, and adds 12 clearly-labelled sample articles so the map isn't empty.
+(If you'd rather do it by hand, open the database's **Console** tab and paste the
+contents of [`schema.sql`](schema.sql).)
+
+### 3. Create the spam check (Turnstile)
+
+1. In the dashboard, open **Turnstile** and click **Add widget**.
+2. Name it `Thought Flows`. Under **Hostnames**, add `thought-flows.pages.dev`
+   (if you pick a different project name in step 5, use that name instead; you can edit hostnames later).
+   While you're testing, also add `localhost`.
+3. Widget mode: **Managed**. Click **Create**.
+4. You get two keys: a **Site Key** (public) and a **Secret Key** (private). Keep both handy.
+
+### 4. Put the two public values in `wrangler.toml`
+
+1. On GitHub, open [`flows-site/wrangler.toml`](wrangler.toml) and click the **pencil icon** (Edit).
+2. Replace `00000000-0000-0000-0000-000000000000` with your **Database ID** from step 2.
+3. Replace `1x00000000000000000000AA` with your Turnstile **Site Key** from step 3.
+4. Click **Commit changes**.
+
+Nothing secret goes in this file: both values are safe to be public.
+
+### 5. Create the Pages project from this repository
+
+1. In the dashboard, open **Workers & Pages → Create → Pages → Connect to Git**.
+2. Connect your GitHub account if asked, and choose this repository.
+3. Settings:
+   - **Project name:** `thought-flows` (this becomes `thought-flows.pages.dev`)
+   - **Production branch:** the branch that holds this folder (for example `main`)
+   - **Framework preset:** None
+   - **Build command:** leave empty
+   - **Build output directory:** `public`
+   - **Root directory (advanced):** `flows-site`
+4. Click **Save and Deploy**. The first deploy takes a minute or two.
+
+The database link comes from `wrangler.toml`, so you don't add it by hand.
+
+### 6. Add the three secrets
+
+These must be long and random. A password manager's generator is ideal (aim for 32+ characters).
+
+1. In your Pages project, open **Settings → Variables and Secrets** (for **Production**).
+2. Add each of these with type **Secret**:
+
+   | Name | Value |
+   |---|---|
+   | `ADMIN_KEY` | A long random password. This is your key to `/admin` and to publishing instantly. |
+   | `TURNSTILE_SECRET` | The Turnstile **Secret Key** from step 3. |
+   | `SIGNING_SECRET` | Another long random string. **Set it once and never change it**: every author's mark and their ability to edit depends on it. |
+
+3. Secrets only apply to new deployments, so open **Deployments**, find the latest one and choose **Retry deployment** (or push any commit).
+
+### 7. Check it
+
+1. Open `https://thought-flows.pages.dev`. You should see the map with the sample articles.
+2. Open `https://thought-flows.pages.dev/admin` and enter your `ADMIN_KEY`.
+   The **Setup** list should show a tick next to every item. Anything marked **!** tells you what's missing.
+3. When you're ready, press **Remove sample articles** on the admin page.
+
+That's it. Bookmark `/admin`. To publish your own writing, open **Submit as admin**
+from the admin page (or `/submit` in the same tab): with your key in the tab, pieces
+go live at once and the map flies to them.
+
+### Later (optional)
+
+- **Custom domain:** Pages project → **Custom domains → Set up a custom domain**. Add the new hostname to your Turnstile widget too. No code changes.
+- **Stricter rate limiting:** by default, submission counters live in each server's memory. For shared counters, create a KV namespace (**Storage & Databases → KV**), then uncomment the `[[kv_namespaces]]` block in `wrangler.toml` with its ID, binding name `RATE_LIMIT`.
+- **Close submissions** temporarily: set `SUBMISSIONS_OPEN = "false"` in `wrangler.toml`.
+- **Rename the site:** change `SITE_NAME` in `wrangler.toml`. The static About page also says "Thought Flows" in `public/about.html`.
+
+---
+
+## Using it
+
+| Who | Where | What |
+|---|---|---|
+| Readers | `/` | Pan (drag), zoom (wheel, pinch, + / −), fit to screen, search (press `/`), filter by tag or author, click a circle to read. |
+| Readers | `/a/<id>` | A link to one piece; the map opens with it selected. **Copy link** in the reader gives you this. |
+| Writers | `/submit` | Title, pen name, optional passphrase, summary, tags, "builds on" / "feeds into" links with optional "how" notes, Markdown body with preview, or a link to where the piece lives. |
+| Authors | reader → **Edit or withdraw** | Re-enter the pen name's passphrase to propose an edit (goes to the admin) or withdraw the piece (immediate). |
+| You | `/admin` | Approve / reject / edit / delete submissions, apply or discard proposed edits (with a line-by-line diff), unpublish or delete published pieces, remove or reload samples. |
+| Everyone | `/about` | Plain statement of what is and isn't collected. |
+
+---
+
+## How it works
+
+```
+flows-site/
+├── public/                 static site (served as-is; no build step)
+│   ├── index.html          the map
+│   ├── about.html, admin.html
+│   ├── css/site.css        all styles: light + dark, phones, reduced motion
+│   ├── js/
+│   │   ├── app.js          map page: routing, search, filters, drawer
+│   │   ├── map.js          SVG rendering, pan/zoom/pinch/drag, particles, label placement
+│   │   ├── layout.js       force simulation (d3-force) and its parameters
+│   │   ├── graph.js        pure graph logic: lineage, similarity, search (unit-tested)
+│   │   ├── reader.js       reading panel
+│   │   ├── form.js         submit / author-edit / admin-edit form
+│   │   ├── admin.js        /admin
+│   │   ├── api.js          the only module that talks to the backend
+│   │   ├── markdown.js     marked + DOMPurify, locked down
+│   │   ├── tripcode.js     passphrase → signature key, in the browser
+│   │   └── turnstile.js    loads Turnstile only when a form opens
+│   ├── vendor/             pinned copies of d3-force, marked, DOMPurify (see VERSIONS.txt)
+│   ├── fonts/              Source Serif 4, self-hosted
+│   └── _headers            CSP and privacy headers
+├── functions/api/          Cloudflare Pages Functions (the API)
+├── lib/                    server code shared by the functions
+├── schema.sql              generated from lib/schema.js
+├── wrangler.toml
+└── tests/                  unit tests + end-to-end acceptance script
+```
+
+### API
+
+| Method & path | Who | Does |
+|---|---|---|
+| `GET /api/config` | public | Site name, Turnstile site key, signature salt, limits. |
+| `GET /api/graph` | public | Published articles (no bodies) and the flows between them. Cached 60 s. |
+| `GET /api/articles/:id` | public | One published article with its body and the flows it declared. |
+| `POST /api/articles` | public + Turnstile | New submission → `pending`. With a valid `X-Admin-Key` → `published`, no Turnstile needed. 5/hour per connection. |
+| `PATCH /api/articles/:id` | author (passphrase) + Turnstile | Proposes an edit; waits for approval. |
+| `DELETE /api/articles/:id` | author (passphrase) + Turnstile | Withdraws the piece. |
+| `POST /api/sign` | public | Previews the mark for a signature key (rate-limited). |
+| `GET /api/admin/status`, `/pending`, `/articles?status=` | admin | Setup checks, moderation queue, lists. |
+| `GET` / `PATCH` / `DELETE /api/admin/:id` | admin | Read, edit (title, pen name, body, summary, link, tags, flows), delete. |
+| `POST /api/admin/:id/publish`, `/reject` | admin | Moderation. |
+| `POST /api/admin/:id/revision/approve`, `/discard` | admin | Apply or drop an author's proposed edit. |
+| `POST` / `DELETE /api/admin/samples` | admin | Load / remove sample articles. |
+
+Every field has a server-side length limit (title 160, pen name 40, summary 300,
+body 100 KB, note 200, ≤ 8 tags, ≤ 20 links), links must point at published
+articles, self-loops are refused, and cycles are allowed.
+
+### The layout
+
+Force-directed, as in the brief: repulsion between all nodes (−180), springs
+along flows (110 px), weaker springs between similar pieces (170 px, strength ∝ s,
+where `s = 0.6·Jaccard(neighbours) + 0.4·Jaccard(tags)`, kept when s > 0.15), a
+gentle push so targets sit right of their sources (below them on portrait
+screens), plus centering and collision. Start positions are hashed from each id
+and the random source is seeded, so the same content always settles into the same
+map. The simulation is run to rest before the first paint. When content changes
+in an open tab, the new layout is computed from the current one and the map
+glides into it. Labels are placed so they don't collide; the ones that don't fit
+appear on hover. All parameters are in `public/js/layout.js` (`LAYOUT_DEFAULTS`).
+
+### Signatures
+
+In the browser: `sig_key = SHA-256(SITE_SALT + lower(pen name) + ":" + passphrase)`.
+Only `sig_key` is sent, never the passphrase. The server derives the public mark
+as the first 8 Crockford-base32 characters of `HMAC-SHA256(SIGNING_SECRET, sig_key)`,
+and stores a per-article `HMAC(SIGNING_SECRET, "edit|" + id + "|" + sig_key)` that
+lets the same pen name + passphrase edit or withdraw the piece.
+
+**Why a server secret (a change from the brief).** If the mark were computed in
+the browser only, the server would have to trust whatever mark it was sent, so
+anyone could copy someone else's mark onto their own piece. A public 40-bit mark
+could also be brute-forced offline to recover short passphrases. Keying it with a
+secret that never leaves Cloudflare fixes both. The passphrase still never leaves
+the browser, and the same name + passphrase always gives the same mark.
+
+### Privacy and security
+
+- D1 stores no IP address, user agent or time of day (dates are `YYYY-MM-DD`).
+  Rate limiting uses a daily-rotating hash of the IP, held only in memory or KV for an hour.
+- No cookies, analytics or third-party requests on reading pages; fonts and
+  libraries are self-hosted. Turnstile loads only when a submit form opens.
+- Everything from the API reaches the page through `textContent`, SVG labels included.
+  Markdown is rendered with raw HTML escaped, then sanitised by DOMPurify. Only
+  `https://` links survive (`rel="noopener nofollow ugc"`); images are not loaded
+  (they would leak readers' IPs to other servers).
+- Parameterised SQL only. The admin key is compared in constant time; wrong keys are rate-limited.
+- A strict Content-Security-Policy via `_headers` (no inline scripts or styles).
+- No WebGL: the map is SVG, so it works in Tor Browser at the "Safer" level.
+
+---
+
+## Develop locally
+
+Needs Node 20+.
+
+```sh
+cd flows-site
+npm install
+npm run setup      # creates .dev.vars with local test keys
+npm run dev        # http://localhost:8788  (admin key: see .dev.vars)
+npm test           # unit tests
+```
+
+Locally the site uses Cloudflare's documented Turnstile test keys, which always
+pass; if the Turnstile script can't load (offline), the form falls back to the
+test token. A real site key never falls back.
+
+End-to-end acceptance checks (everything on the brief's checklist, in a real
+browser) need Playwright: `npm i -D playwright && npx playwright install chromium`,
+then with `npm run dev` running on a fresh state (`rm -rf .wrangler` first):
+
+```sh
+npm run test:e2e
+```
+
+Other commands:
+
+| Command | Does |
+|---|---|
+| `npm run vendor` | Re-copies d3-force, marked, DOMPurify and the font from `node_modules` into `public/` after a version bump. |
+| `npm run schema` | Regenerates `schema.sql` from `lib/schema.js`. |
+| `npm run clear-samples` | Deletes sample articles from the live database (needs `npx wrangler login`). The admin button does the same. |
+| `npm run clear-samples:local` | The same, for the local database. |
+
+### Switching backends
+
+All network calls go through `public/js/api.js`. To move off Cloudflare (for
+example to GitHub Pages + Supabase), reimplement those functions against the new
+backend and keep the rest of the front end as it is.
+
+---
+
+## Notes and choices
+
+- **Edits are moderated.** An author's edit to a published piece is stored as a
+  pending revision; the published version stays up until you apply it. Otherwise
+  an approved piece could be swapped for spam afterwards.
+- **Flows belong to the piece that declared them** (`flows.declared_by`). When an
+  author edits their "builds on" / "feeds into" lists, links that other authors
+  declared to their piece are left alone.
+- **Additions to the brief's schema:** `external_url`, `edit_hash`, `sample`,
+  `updated_at`, `flows.declared_by`, and `revisions` and `meta` tables.
+- **Turnstile and CSP:** the CSP allows `https://challenges.cloudflare.com` for
+  scripts and frames. The widget couldn't be loaded from the development sandbox,
+  so check the form once after deploying. If the widget looks broken and the
+  browser console mentions `style-src`, add `'unsafe-inline'` to `style-src` in
+  `public/_headers`.
+- **Not built (optional in the brief):** caching positions in `localStorage` (the
+  layout is deterministic and takes milliseconds), and community-detection hulls.

@@ -1,0 +1,551 @@
+// The map: an SVG of nodes (articles) and directed edges (flows), with pan,
+// zoom, pinch, node dragging and the drifting particles along each edge.
+// Everything from the API reaches the DOM as text nodes only.
+
+import { h, s, clear, prefersReducedMotion, byline } from './dom.js';
+import { degree, hash32, nodeRadius } from './graph.js';
+import { createSimulation, settle } from './layout.js';
+
+const MIN_K = 0.15;
+const MAX_K = 4;
+const LABEL_K = 0.45; // below this zoom, labels show only on hover / selection
+const LABEL_H = 16; // label box height in screen pixels, for collision checks
+const HEAD = 7; // arrowhead length in map units
+const PARTICLE_PERIOD = 26; // must match the dash period in site.css
+
+export function createMap(container, { onSelect, insets = () => ({ top: 0, right: 0, bottom: 0 }), layout = {} }) {
+  const svg = s('svg', { class: 'map', 'aria-label': 'Map of articles. Each circle is an article; arrows show how ideas flow.' });
+  const viewport = s('g', { class: 'viewport' });
+  const edgeLayer = s('g', { class: 'edges', 'aria-hidden': 'true' });
+  const nodeLayer = s('g', { class: 'nodes' });
+  viewport.append(edgeLayer, nodeLayer);
+  svg.append(viewport);
+  const tooltip = h('div', { class: 'tooltip', role: 'tooltip', hidden: true });
+  container.append(svg, tooltip);
+
+  let nodes = [];
+  let byId = new Map();
+  let edges = [];
+  let simulation = null;
+  let index = null;
+  let t = { x: 0, y: 0, k: 1 };
+  let state = { selected: null, highlight: null, filter: null };
+  let animation = null;
+
+  // --- drawing ---------------------------------------------------------------
+
+  let lastK = null;
+  function applyTransform() {
+    viewport.setAttribute('transform', `translate(${t.x},${t.y}) scale(${t.k})`);
+    svg.style.setProperty('--k', String(t.k));
+    if (t.k !== lastK) {
+      lastK = t.k;
+      scheduleLabels();
+    }
+  }
+
+  // --- labels: greedy placement so titles don't overlap each other or other nodes ---
+  // Selected and highlighted pieces go first, then bigger hubs. Each label tries the
+  // right side, then the left; if neither is free it is hidden until hover/focus.
+
+  const measure = document.createElement('canvas').getContext('2d');
+  let labelFont = null;
+  function labelWidth(n) {
+    if (n.labelW === undefined) {
+      if (!labelFont) {
+        const cs = getComputedStyle(n.labelEl);
+        labelFont = `${cs.fontWeight} 12.5px ${cs.fontFamily}`;
+      }
+      measure.font = labelFont;
+      n.labelW = measure.measureText(n.labelEl.textContent).width + 4;
+    }
+    return n.labelW;
+  }
+  const boxesOverlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  const circleHitsBox = (c, b) => {
+    const dx = c.x - Math.max(b.x0, Math.min(c.x, b.x1));
+    const dy = c.y - Math.max(b.y0, Math.min(c.y, b.y1));
+    return dx * dx + dy * dy < c.r * c.r;
+  };
+
+  function placeLabels() {
+    labelFrame = null;
+    lastLabels = performance.now();
+    const { selected, highlight: hl, filter } = state;
+    const k = t.k;
+    const important = (n) => n.id === selected || Boolean(hl?.up.has(n.id) || hl?.down.has(n.id));
+    const faded = (n) => n.id !== selected && ((selected && !important(n)) || (filter && !filter.has(n.id)));
+    const circles = nodes.map((n) => ({ n, x: n.px * k + t.x, y: n.py * k + t.y, r: n.r * k + 2 }));
+    const area = visibleArea();
+    const inArea = (x, y) => x >= area.x && x <= area.x + area.w && y >= area.y && y <= area.y + area.h;
+    const order = [...nodes].sort((a, b) => Number(important(b)) - Number(important(a)) || b.r - a.r || (a.id < b.id ? -1 : 1));
+    const placed = [];
+    for (const n of order) {
+      const sx = n.px * k + t.x;
+      const sy = n.py * k + t.y;
+      let side = null;
+      if (!faded(n) && inArea(sx, sy) && (k >= LABEL_K || important(n))) {
+        const w = labelWidth(n);
+        const off = (n.r + 5) * k;
+        for (const candidate of ['right', 'left']) {
+          const x0 = candidate === 'right' ? sx + off : sx - off - w;
+          const box = { x0, x1: x0 + w, y0: sy - LABEL_H / 2, y1: sy + LABEL_H / 2 };
+          if (box.x0 < area.x + 4 || box.x1 > area.x + area.w - 4) continue;
+          if (placed.some((b) => boxesOverlap(b, box))) continue;
+          if (circles.some((c) => c.n !== n && circleHitsBox(c, box))) continue;
+          side = candidate;
+          placed.push(box);
+          break;
+        }
+        // The selected piece always keeps its label, on whichever side has more room.
+        if (!side && n.id === selected) side = sx - area.x > area.x + area.w - sx ? 'left' : 'right';
+      }
+      n.el.classList.toggle('label-hidden', !side);
+      const left = side === 'left';
+      if (n.labelSide !== left) {
+        n.labelSide = left;
+        n.labelEl.setAttribute('x', left ? -(n.r + 5) : n.r + 5);
+        n.labelEl.setAttribute('text-anchor', left ? 'end' : 'start');
+      }
+    }
+  }
+  let labelFrame = null;
+  let lastLabels = 0;
+  function scheduleLabels() {
+    if (labelFrame || !nodes.length) return;
+    // While the layout is moving, re-place labels at most every 120 ms.
+    const wait = Math.max(0, 120 - (performance.now() - lastLabels));
+    labelFrame = setTimeout(() => requestAnimationFrame(placeLabels), wait);
+  }
+
+  // The simulation runs in its own space; the drawing may be stretched along the
+  // screen's long axis (never squashed, so nothing new can overlap) so the map
+  // fills a phone held upright or a wide monitor. px/py are the drawn positions.
+  let stretch = { x: 1, y: 1 };
+  function computeStretch() {
+    stretch = { x: 1, y: 1 };
+    if (nodes.length < 3) return;
+    const xs = nodes.map((n) => n.x);
+    const ys = nodes.map((n) => n.y);
+    const shape = (Math.max(...xs) - Math.min(...xs) || 1) / (Math.max(...ys) - Math.min(...ys) || 1);
+    const { w, h: height } = size();
+    const top = insets().top || 0;
+    const screen = (w - Math.min(90, w * 0.18)) / Math.max(120, height - top);
+    if (screen > shape) stretch.x = Math.min(1.6, screen / shape);
+    else stretch.y = Math.min(1.6, shape / screen);
+  }
+
+  function drawPositions() {
+    scheduleLabels();
+    for (const n of nodes) {
+      n.px = n.x * stretch.x;
+      n.py = n.y * stretch.y;
+      n.el.setAttribute('transform', `translate(${n.px},${n.py})`);
+    }
+    for (const e of edges) {
+      const a = e.source;
+      const b = e.target;
+      const dx = b.px - a.px;
+      const dy = b.py - a.py;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len;
+      const uy = dy / len;
+      const x1 = a.px + ux * (a.r + 1.5);
+      const y1 = a.py + uy * (a.r + 1.5);
+      const tipX = b.px - ux * (b.r + 2);
+      const tipY = b.py - uy * (b.r + 2);
+      const x2 = tipX - ux * (HEAD - 1.5);
+      const y2 = tipY - uy * (HEAD - 1.5);
+      for (const line of [e.line, e.flow]) {
+        line.setAttribute('x1', x1);
+        line.setAttribute('y1', y1);
+        line.setAttribute('x2', x2);
+        line.setAttribute('y2', y2);
+      }
+      e.head.setAttribute('transform', `translate(${tipX},${tipY}) rotate(${(Math.atan2(dy, dx) * 180) / Math.PI})`);
+    }
+  }
+
+  function buildElements() {
+    clear(edgeLayer);
+    clear(nodeLayer);
+    for (const e of edges) {
+      e.line = s('line', { class: 'edge-line' });
+      e.flow = s('line', { class: 'edge-flow' });
+      // Each edge's particles start at a different phase so they don't march in step.
+      e.flow.style.animationDelay = `${-((hash32(e.key) % 1000) / 1000) * 3.2}s`;
+      e.head = s('path', { class: 'edge-head', d: `M0,0 L${-HEAD},-3.3 L${-HEAD + 1.5},0 L${-HEAD},3.3 Z` });
+      e.el = s('g', { class: 'edge' }, e.line, e.flow, e.head);
+      edgeLayer.append(e.el);
+    }
+    const maxChars = container.clientWidth < 520 ? 26 : 48;
+    for (const n of nodes) {
+      const a = n.article;
+      const label = a.title.length > maxChars ? `${a.title.slice(0, maxChars - 2).trimEnd()}…` : a.title;
+      n.el = s(
+        'g',
+        {
+          class: 'node',
+          tabindex: '0',
+          role: 'button',
+          'aria-label': `${a.title}, by ${a.pen_name}`,
+          dataset: { id: n.id },
+        },
+        s('circle', { class: 'node-hit', r: Math.max(n.r + 6, 16) }),
+        s('circle', { class: 'node-halo', r: n.r + 7 }),
+        s('circle', { class: 'node-dot', r: n.r }),
+        (n.labelEl = s('text', { class: 'node-label', x: n.r + 5, dy: '0.35em', text: label })),
+      );
+      n.labelSide = false;
+      nodeLayer.append(n.el);
+    }
+  }
+
+  function applyState() {
+    const { selected, highlight: hl, filter } = state;
+    const visible = (id) => !filter || filter.has(id);
+    svg.classList.toggle('has-selection', Boolean(selected));
+    for (const n of nodes) {
+      const up = hl?.up.has(n.id) || false;
+      const down = hl?.down.has(n.id) || false;
+      const isSel = n.id === selected;
+      const faded = (selected && !isSel && !up && !down) || (!isSel && !visible(n.id));
+      const c = n.el.classList;
+      c.toggle('is-selected', isSel);
+      c.toggle('is-up', up);
+      c.toggle('is-down', down);
+      c.toggle('is-faded', Boolean(faded));
+      n.el.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+    }
+    for (const e of edges) {
+      const up = hl?.upEdges.has(e.key) || false;
+      const down = hl?.downEdges.has(e.key) || false;
+      const faded = (selected && !up && !down) || !visible(e.source.id) || !visible(e.target.id);
+      const c = e.el.classList;
+      c.toggle('is-up', up);
+      c.toggle('is-down', down);
+      c.toggle('is-faded', Boolean(faded) && !(up || down));
+    }
+    scheduleLabels();
+  }
+
+  // --- data ------------------------------------------------------------------
+
+  /**
+   * Replaces the graph. On first load the layout is computed to rest before
+   * drawing (stable between visits). Later updates keep existing positions
+   * and let the map visibly re-settle.
+   */
+  function setData(graphIndex, { animate = false } = {}) {
+    index = graphIndex;
+    const previous = byId;
+    const articles = [...index.byId.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+    nodes = articles.map((article) => {
+      const old = previous.get(article.id);
+      const n = { id: article.id, article, r: nodeRadius(degree(index, article.id)) };
+      if (old) Object.assign(n, { x: old.x, y: old.y });
+      return n;
+    });
+    byId = new Map(nodes.map((n) => [n.id, n]));
+    // New nodes start beside an existing neighbour so they fly in from somewhere sensible.
+    for (const n of nodes) {
+      if (n.x !== undefined || !previous.size) continue;
+      const near = [...index.parents.get(n.id), ...index.children.get(n.id)].map((x) => byId.get(x.id)).find((m) => m && m.x !== undefined);
+      if (near) Object.assign(n, { x: near.x + 30, y: near.y + 20 });
+    }
+    edges = index.edges.map((e) => ({ key: e.key, source: byId.get(e.source), target: byId.get(e.target) }));
+
+    if (simulation) simulation.stop();
+    const aspect = (container.clientWidth || 1) / (container.clientHeight || 1);
+    simulation = createSimulation(nodes, index, { portrait: aspect < 1, aspect, ...layout });
+    simulation.on('tick', drawPositions);
+    buildElements();
+    applyState();
+
+    if (animate && previous.size) {
+      // Re-settle from the current layout, then glide every node to its new place.
+      const from = nodes.map((n) => ({ x: n.x, y: n.y }));
+      settle(simulation, 0.5);
+      const to = nodes.map((n) => ({ x: n.x, y: n.y }));
+      tween(from, to);
+    } else {
+      settle(simulation);
+      computeStretch();
+      drawPositions();
+    }
+  }
+
+  let tweenFrame = null;
+  function tween(from, to, duration = 900) {
+    if (tweenFrame) cancelAnimationFrame(tweenFrame);
+    nodes.forEach((n, i) => Object.assign(n, { goalX: to[i].x, goalY: to[i].y }));
+    if (prefersReducedMotion()) return drawPositions();
+    const start = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - start) / duration);
+      const e = 1 - (1 - p) ** 3;
+      nodes.forEach((n, i) => {
+        n.x = from[i].x + (to[i].x - from[i].x) * e;
+        n.y = from[i].y + (to[i].y - from[i].y) * e;
+      });
+      drawPositions();
+      tweenFrame = p < 1 ? requestAnimationFrame(step) : null;
+    };
+    tweenFrame = requestAnimationFrame(step);
+  }
+
+  // --- view ------------------------------------------------------------------
+
+  const size = () => ({ w: container.clientWidth, h: container.clientHeight });
+
+  function animateTo(target, duration = 450) {
+    if (animation) cancelAnimationFrame(animation);
+    if (prefersReducedMotion() || duration === 0) {
+      t = target;
+      applyTransform();
+      return;
+    }
+    const from = { ...t };
+    const start = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - start) / duration);
+      const e = p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2;
+      // Interpolate zoom geometrically so it feels even.
+      const k = from.k * (target.k / from.k) ** e;
+      t = { k, x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e };
+      applyTransform();
+      animation = p < 1 ? requestAnimationFrame(step) : null;
+    };
+    animation = requestAnimationFrame(step);
+  }
+
+  /** The part of the screen not covered by the reading panel. */
+  function visibleArea() {
+    const { w, h: height } = size();
+    const inset = insets();
+    const top = inset.top || 0;
+    return { x: 0, y: top, w: Math.max(120, w - inset.right), h: Math.max(120, height - top - inset.bottom) };
+  }
+
+  function fit({ ids = null, duration = 450, maxK = 1.6 } = {}) {
+    const list = ids ? nodes.filter((n) => ids.has(n.id)) : nodes;
+    if (!list.length) return;
+    const area = visibleArea();
+    const pad = Math.max(16, Math.min(60, area.w * 0.07, area.h * 0.07));
+    const labelRoom = Math.min(90, area.w * 0.18); // screen pixels kept free on the right for labels
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const n of list) {
+      minX = Math.min(minX, n.px - n.r);
+      maxX = Math.max(maxX, n.px + n.r);
+      minY = Math.min(minY, n.py - n.r);
+      maxY = Math.max(maxY, n.py + n.r);
+    }
+    const k = clampK(Math.min((area.w - pad * 2 - labelRoom) / (maxX - minX || 1), (area.h - pad * 2) / (maxY - minY || 1), maxK));
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    animateTo({ k, x: area.x + (area.w - labelRoom) / 2 - cx * k, y: area.y + area.h / 2 - cy * k }, duration);
+  }
+
+  function flyTo(id, { duration = 500 } = {}) {
+    const n = byId.get(id);
+    if (!n) return;
+    const area = visibleArea();
+    const k = clampK(Math.max(t.k, 1.1));
+    // Aim at where the node is heading if the map is still gliding into place.
+    const x = (tweenFrame ? n.goalX : n.x) * stretch.x;
+    const y = (tweenFrame ? n.goalY : n.y) * stretch.y;
+    animateTo({ k, x: area.x + area.w / 2 - x * k, y: area.y + area.h / 2 - y * k }, duration);
+  }
+
+  const clampK = (k) => Math.min(MAX_K, Math.max(MIN_K, k));
+
+  function zoomAround(px, py, factor) {
+    const k = clampK(t.k * factor);
+    const f = k / t.k;
+    t = { k, x: px - (px - t.x) * f, y: py - (py - t.y) * f };
+    applyTransform();
+  }
+
+  function zoomBy(factor) {
+    const area = visibleArea();
+    if (animation) cancelAnimationFrame(animation);
+    zoomAround(area.w / 2, area.h / 2, factor);
+  }
+
+  // --- tooltip ---------------------------------------------------------------
+
+  function showTooltip(n, clientX, clientY) {
+    const a = n.article;
+    clear(tooltip);
+    tooltip.append(
+      h('strong', { class: 'tt-title', text: a.title }),
+      h('span', { class: 'tt-by' }, byline(a)),
+      a.summary ? h('span', { class: 'tt-summary', text: a.summary }) : null,
+    );
+    tooltip.hidden = false;
+    const rect = container.getBoundingClientRect();
+    const tw = tooltip.offsetWidth;
+    const th = tooltip.offsetHeight;
+    let x = clientX - rect.left + 14;
+    let y = clientY - rect.top + 14;
+    if (x + tw > rect.width - 8) x = clientX - rect.left - tw - 14;
+    if (y + th > rect.height - 8) y = clientY - rect.top - th - 14;
+    tooltip.style.transform = `translate(${Math.max(8, x)}px, ${Math.max(8, y)}px)`;
+  }
+  const hideTooltip = () => (tooltip.hidden = true);
+
+  // --- input -----------------------------------------------------------------
+
+  const pointers = new Map();
+  let gesture = null;
+
+  const local = (e) => {
+    const rect = svg.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+  // Screen point -> simulation coordinates (undoing zoom, pan and stretch).
+  const toMap = (p) => ({ x: (p.x - t.x) / t.k / stretch.x, y: (p.y - t.y) / t.k / stretch.y });
+  const nodeFrom = (target) => {
+    const el = target.closest?.('.node');
+    return el ? byId.get(el.dataset.id) : null;
+  };
+
+  function startPinch() {
+    const [a, b] = [...pointers.values()];
+    if (gesture?.type === 'node' && gesture.dragging) releaseNode(gesture.node);
+    gesture = { type: 'pinch', dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, t0: { ...t } };
+  }
+
+  function releaseNode(n) {
+    n.fx = null;
+    n.fy = null;
+    simulation.alphaTarget(0);
+  }
+
+  svg.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (animation) cancelAnimationFrame(animation);
+    pointers.set(e.pointerId, local(e));
+    svg.setPointerCapture(e.pointerId);
+    hideTooltip();
+    if (pointers.size === 2) return startPinch();
+    if (pointers.size > 2) return;
+    const p = local(e);
+    const n = nodeFrom(e.target);
+    gesture = n ? { type: 'node', node: n, start: p, dragging: false } : { type: 'pan', start: p, t0: { ...t }, moved: false };
+  });
+
+  svg.addEventListener('pointermove', (e) => {
+    if (!pointers.has(e.pointerId)) {
+      if (e.pointerType === 'mouse' && !gesture) {
+        const n = nodeFrom(e.target);
+        if (n) showTooltip(n, e.clientX, e.clientY);
+        else hideTooltip();
+      }
+      return;
+    }
+    const p = local(e);
+    pointers.set(e.pointerId, p);
+    if (!gesture) return;
+    if (gesture.type === 'pinch' && pointers.size >= 2) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const k = clampK(gesture.t0.k * (dist / gesture.dist));
+      const anchor = { x: (gesture.mid.x - gesture.t0.x) / gesture.t0.k, y: (gesture.mid.y - gesture.t0.y) / gesture.t0.k };
+      t = { k, x: mid.x - anchor.x * k, y: mid.y - anchor.y * k };
+      applyTransform();
+    } else if (gesture.type === 'pan') {
+      const dx = p.x - gesture.start.x;
+      const dy = p.y - gesture.start.y;
+      if (Math.hypot(dx, dy) > 3) gesture.moved = true;
+      t = { k: t.k, x: gesture.t0.x + dx, y: gesture.t0.y + dy };
+      applyTransform();
+    } else if (gesture.type === 'node') {
+      const dist = Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y);
+      if (!gesture.dragging && dist > 5) {
+        gesture.dragging = true;
+        svg.classList.add('dragging');
+        simulation.alphaTarget(0.25).restart();
+      }
+      if (gesture.dragging) {
+        const m = toMap(p);
+        gesture.node.fx = m.x;
+        gesture.node.fy = m.y;
+      }
+    }
+  });
+
+  function endPointer(e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (gesture?.type === 'pinch') {
+      // Lifting one finger of a pinch shouldn't turn into a tap.
+      gesture = pointers.size ? { type: 'pan', start: [...pointers.values()][0], t0: { ...t }, moved: true } : null;
+      return;
+    }
+    if (gesture?.type === 'node') {
+      if (gesture.dragging) releaseNode(gesture.node);
+      else if (e.type === 'pointerup') onSelect(gesture.node.id);
+      svg.classList.remove('dragging');
+    } else if (gesture?.type === 'pan' && !gesture.moved && e.type === 'pointerup') {
+      onSelect(null);
+    }
+    gesture = null;
+  }
+  svg.addEventListener('pointerup', endPointer);
+  svg.addEventListener('pointercancel', endPointer);
+  svg.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !gesture && hideTooltip());
+
+  svg.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      if (animation) cancelAnimationFrame(animation);
+      hideTooltip();
+      const p = local(e);
+      const unit = e.deltaMode === 1 ? 0.05 : e.deltaMode === 2 ? 0.5 : 0.0022;
+      zoomAround(p.x, p.y, Math.exp(-e.deltaY * unit));
+    },
+    { passive: false },
+  );
+
+  nodeLayer.addEventListener('keydown', (e) => {
+    const n = nodeFrom(e.target);
+    if (n && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      onSelect(n.id);
+    }
+  });
+  nodeLayer.addEventListener('focusin', (e) => {
+    const n = nodeFrom(e.target);
+    if (n) n.el.classList.add('is-focus');
+  });
+  nodeLayer.addEventListener('focusout', (e) => {
+    const n = nodeFrom(e.target);
+    if (n) n.el.classList.remove('is-focus');
+  });
+
+  applyTransform();
+
+  return {
+    setData,
+    setState(next) {
+      state = { ...state, ...next };
+      applyState();
+    },
+    fit,
+    flyTo,
+    zoomBy,
+    focusNode: (id) => byId.get(id)?.el.focus({ preventScroll: true }),
+    has: (id) => byId.has(id),
+    get transform() {
+      return { ...t };
+    },
+    positions: () => nodes.map((n) => ({ id: n.id, x: n.x, y: n.y })),
+    particlePeriod: PARTICLE_PERIOD,
+  };
+}

@@ -1,0 +1,7 @@
+# Local development secrets. `npm run setup` copies this to .dev.vars
+# (which git ignores). These are NOT your production values.
+ADMIN_KEY="local-admin-key-change-me-0123456789"
+SIGNING_SECRET="local-signing-secret-not-for-production"
+# Cloudflare's documented Turnstile test keys: the widget always passes.
+TURNSTILE_SECRET="1x0000000000000000000000000000000AA"
+TURNSTILE_SITE_KEY="1x00000000000000000000AA"
