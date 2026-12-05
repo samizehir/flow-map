@@ -22,6 +22,10 @@ It runs entirely on Cloudflare's free tier: Pages (hosting), Pages Functions (AP
 
 ## Deploy it (no coding needed)
 
+> **This site's own deployment is in progress.** The database, Turnstile widget
+> and `wrangler.toml` values are done; the Pages project and secrets are not.
+> See [DEPLOYMENT.md](DEPLOYMENT.md) for exactly where it's up to and what's next.
+
 You need a GitHub account (you have one: this repository) and a free Cloudflare
 account. It takes about 20 minutes. Cloudflare's dashboard changes its wording
 now and then; if a button is named slightly differently, look for the closest match.
