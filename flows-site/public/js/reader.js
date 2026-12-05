@@ -1,14 +1,16 @@
-// The reading panel: title, byline, tags, prior and onward flows, then the body.
+// The reading panel: title, byline, tags, prior and onward flows, the body, then references.
 
 import { api } from './api.js';
 import { h, clear, formatDate, byline } from './dom.js';
 import { renderMarkdown } from './markdown.js';
+import { describeSource } from './sources.js';
 
 /**
  * Renders `article` (from the graph) into `root`. `hl` is the highlight from
- * graph.highlightFor(). Callbacks: onSelect(id), onTag(tag), onAuthor(article), onEdit(article).
+ * graph.highlightFor(). Callbacks: onSelect(id), onTag(tag), onAuthor(article),
+ * onEdit(article), onSourceHover(sourceId | null).
  */
-export function renderReader(root, { article, index, hl, onSelect, onTag, onAuthor, onEdit }) {
+export function renderReader(root, { article, index, hl, onSelect, onTag, onAuthor, onEdit, onSourceHover = () => {} }) {
   clear(root);
   const heading = h('h1', { class: 'reader-title', tabindex: '-1', text: article.title });
 
@@ -56,6 +58,7 @@ export function renderReader(root, { article, index, hl, onSelect, onTag, onAuth
       flowList({ kind: 'up', title: 'prior flows', arrow: '←', empty: 'Nothing upstream: this is where these ideas start on the map.', direct: index.parents.get(article.id), all: hl.upDistance, index, onSelect }),
       flowList({ kind: 'down', title: 'onward flows', arrow: '→', empty: 'Nothing downstream yet.', direct: index.children.get(article.id), all: hl.downDistance, index, onSelect }),
       hl.loops ? h('p', { class: 'loop-note', text: '↻ This piece sits in a loop: ideas that flow out of it come back to it.' }) : null,
+      referenceJump(index.citations.get(article.id)?.length || 0, prose),
     ),
     prose,
     h(
@@ -68,8 +71,58 @@ export function renderReader(root, { article, index, hl, onSelect, onTag, onAuth
     ),
   );
 
-  loadBody(prose, article);
+  loadBody(prose, article, onSourceHover);
   return heading;
+}
+
+/** "▪ references (3) · jump to list", inside the lineage box. */
+function referenceJump(count, prose) {
+  if (!count) return null;
+  return h(
+    'p',
+    { class: 'refs-line' },
+    h('span', { class: 'ref-glyph', 'aria-hidden': 'true' }),
+    h('span', { class: 'refs-label', text: 'references' }),
+    h('span', { class: 'count', text: String(count) }),
+    h('button', {
+      type: 'button',
+      class: 'link-button lineage-toggle',
+      text: 'jump to the list ↓',
+      onclick: () => prose.querySelector('.references')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    }),
+  );
+}
+
+/** Pointer or keyboard over anything carrying data-source lights up that mark on the map. */
+function wireSourceHover(el, onSourceHover) {
+  const find = (e) => e.target.closest?.('[data-source]')?.dataset.source || null;
+  el.addEventListener('pointerover', (e) => onSourceHover(find(e)));
+  el.addEventListener('pointerleave', () => onSourceHover(null));
+  el.addEventListener('focusin', (e) => onSourceHover(find(e)));
+  el.addEventListener('focusout', () => onSourceHover(null));
+}
+
+function referenceList(refs) {
+  return h(
+    'section',
+    { class: 'references', 'aria-label': 'References' },
+    h('h2', {}, h('span', { class: 'ref-glyph', 'aria-hidden': 'true' }), 'references'),
+    h(
+      'ol',
+      { class: 'ref-list' },
+      refs.map((r) =>
+        h(
+          'li',
+          { id: `ref-${r.n}`, value: String(r.n), dataset: { source: r.source_id } },
+          /^https:\/\//.test(r.url)
+            ? h('a', { class: 'ref-title', href: r.url, target: '_blank', rel: 'noopener nofollow ugc', referrerpolicy: 'no-referrer', dataset: { source: r.source_id } }, r.title, h('span', { 'aria-hidden': 'true', text: ' ↗' }))
+            : h('span', { class: 'ref-title', text: r.title }),
+          h('span', { class: `ref-kind kind-${r.kind}`, text: describeSource(r) }),
+          r.note ? h('span', { class: 'note', text: r.note }) : null,
+        ),
+      ),
+    ),
+  );
 }
 
 function flowList({ kind, title, arrow, empty, direct, all, index, onSelect }) {
@@ -112,12 +165,13 @@ function flowList({ kind, title, arrow, empty, direct, all, index, onSelect }) {
   return section;
 }
 
-async function loadBody(prose, article) {
+async function loadBody(prose, article, onSourceHover) {
   try {
     const full = await api.article(article.id);
     if (!prose.isConnected) return;
     prose.querySelector('.loading')?.remove();
-    if (full.body) prose.append(renderMarkdown(full.body));
+    const refs = full.references || [];
+    if (full.body) prose.append(renderMarkdown(full.body, { citations: refs, describe: describeSource }));
     if (full.external_url) {
       prose.append(
         h(
@@ -128,6 +182,8 @@ async function loadBody(prose, article) {
         ),
       );
     }
+    if (refs.length) prose.append(referenceList(refs));
+    wireSourceHover(prose, onSourceHover);
   } catch (err) {
     if (!prose.isConnected) return;
     prose.querySelector('.loading')?.replaceWith(h('p', { class: 'error', text: err.message }));

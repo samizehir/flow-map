@@ -1,7 +1,10 @@
 // Pure graph logic: no DOM, so it can be unit-tested in Node.
 
-/** Indexes articles and flows. Flows pointing at unknown articles, and self-loops, are dropped. */
-export function buildIndex(articles, flows) {
+/**
+ * Indexes articles, flows and references. Flows pointing at unknown articles,
+ * and self-loops, are dropped; so are references no listed article cites.
+ */
+export function buildIndex(articles, flows, sources = [], citations = []) {
   const byId = new Map(articles.map((a) => [a.id, a]));
   const parents = new Map();
   const children = new Map();
@@ -19,7 +22,119 @@ export function buildIndex(articles, flows) {
     children.get(f.source).push({ id: f.target, note: f.note || null });
     edges.push({ source: f.source, target: f.target, note: f.note || null, key });
   }
-  return { byId, parents, children, edges };
+  // The reference sub-layer: sources, each knowing which articles cite it.
+  const cited = new Map(articles.map((a) => [a.id, []]));
+  const allSources = new Map(sources.map((src) => [src.id, { ...src, citedBy: [] }]));
+  for (const c of [...citations].sort((a, b) => a.n - b.n)) {
+    const src = allSources.get(c.source);
+    if (!src || !byId.has(c.article) || src.citedBy.includes(c.article)) continue;
+    src.citedBy.push(c.article);
+    cited.get(c.article).push({ source: c.source, n: c.n });
+  }
+  const sourcesById = new Map([...allSources].filter(([, src]) => src.citedBy.length));
+  return { byId, parents, children, edges, sources: sourcesById, citations: cited };
+}
+
+/**
+ * Where to draw each reference mark, given the drawn article positions
+ * (Map id -> { x, y, r, labelLeft, labelW }). A reference cited by one article
+ * fans out beside it, in the widest free angle (away from its ties, its title
+ * and any shared references); one cited by several sits between them. Marks
+ * keep clear of article circles, titles and each other where they can.
+ * Returns Map sourceId -> { x, y }.
+ */
+export function placeSources(index, pos, { distance = 20, spacing = 13, ringGap = 12 } = {}) {
+  const out = new Map();
+  const nodes = [...pos.values()];
+  const clear = (x, y) => {
+    for (const p of nodes) {
+      if (Math.hypot(x - p.x, y - p.y) < p.r + 9) return false;
+      if (p.labelW) {
+        const x0 = p.labelLeft ? p.x - p.r - 5 - p.labelW : p.x + p.r + 5;
+        if (x > x0 - 6 && x < x0 + p.labelW + 6 && Math.abs(y - p.y) < 14) return false;
+      }
+    }
+    for (const q of out.values()) if (Math.hypot(x - q.x, y - q.y) < 10) return false;
+    return true;
+  };
+
+  // Shared references: near the middle of their citers, at the first free spot
+  // circling out from there (the starting angle comes from the id, so it is stable).
+  for (const [id, src] of index.sources) {
+    const citers = src.citedBy.filter((a) => pos.has(a));
+    if (citers.length < 2) continue;
+    let cx = 0;
+    let cy = 0;
+    for (const a of citers) {
+      cx += pos.get(a).x;
+      cy += pos.get(a).y;
+    }
+    cx /= citers.length;
+    cy /= citers.length;
+    const start = (hash32(id) / 2 ** 32) * Math.PI * 2;
+    let spot = { x: cx + Math.cos(start) * 16, y: cy + Math.sin(start) * 16 };
+    search: for (const radius of [16, 28, 40, 54]) {
+      for (let i = 0; i < 12; i++) {
+        const a = start + (i * Math.PI) / 6;
+        const x = cx + Math.cos(a) * radius;
+        const y = cy + Math.sin(a) * radius;
+        if (clear(x, y)) {
+          spot = { x, y };
+          break search;
+        }
+      }
+    }
+    out.set(id, spot);
+  }
+
+  const TAU = Math.PI * 2;
+  for (const [articleId, list] of index.citations) {
+    const p = pos.get(articleId);
+    if (!p) continue;
+    const own = list.map((c) => c.source).filter((sid) => index.sources.get(sid)?.citedBy.filter((a) => pos.has(a)).length === 1);
+    if (!own.length) continue;
+    // The title occupies a wedge on its side; ties and shared marks occupy their directions.
+    const side = p.labelLeft ? Math.PI : 0;
+    const taken = [side - 0.55, side, side + 0.55];
+    for (const { id } of [...index.parents.get(articleId), ...index.children.get(articleId)]) {
+      const q = pos.get(id);
+      if (q) taken.push(Math.atan2(q.y - p.y, q.x - p.x));
+    }
+    for (const { source } of list) {
+      const q = out.get(source);
+      if (q) taken.push(Math.atan2(q.y - p.y, q.x - p.x));
+    }
+    const sorted = taken.map((a) => ((a % TAU) + TAU) % TAU).sort((a, b) => a - b);
+    let gapStart = sorted[sorted.length - 1];
+    let gapSize = sorted[0] + TAU - gapStart;
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i] - sorted[i - 1] > gapSize) {
+        gapStart = sorted[i - 1];
+        gapSize = sorted[i] - sorted[i - 1];
+      }
+    }
+    const middle = gapStart + gapSize / 2;
+    const usable = Math.min(gapSize * 0.8, Math.PI * 1.4);
+    for (let placed = 0, ring = 0; placed < own.length; ring++) {
+      const radius = p.r + distance + ring * ringGap;
+      const fits = Math.max(1, Math.floor((usable * radius) / spacing) + 1);
+      const count = Math.min(fits, own.length - placed);
+      const step = spacing / radius;
+      for (let j = 0; j < count; j++) {
+        const a = middle + (j - (count - 1) / 2) * step;
+        // Step outward if something is already there.
+        let spot = null;
+        for (let extra = 0; extra <= 2 && !spot; extra++) {
+          const x = p.x + Math.cos(a) * (radius + extra * ringGap);
+          const y = p.y + Math.sin(a) * (radius + extra * ringGap);
+          if (clear(x, y) || extra === 2) spot = { x, y };
+        }
+        out.set(own[placed + j], spot);
+      }
+      placed += count;
+    }
+  }
+  return out;
 }
 
 export const degree = (index, id) => (index.parents.get(id)?.length || 0) + (index.children.get(id)?.length || 0);

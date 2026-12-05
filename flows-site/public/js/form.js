@@ -4,11 +4,12 @@
 //   'admin-edit'   the admin edits anything
 
 import { api, ApiError } from './api.js';
-import { h, clear, storage } from './dom.js';
+import { h, clear, storage, append } from './dom.js';
 import { renderMarkdown } from './markdown.js';
 import { computeSigKey, passphraseAdvice } from './tripcode.js';
 import { mountTurnstile } from './turnstile.js';
 import { search } from './graph.js';
+import { describeSource, normaliseSourceUrl } from './sources.js';
 
 const draftStore = storage('sessionStorage');
 const DRAFT_KEY = 'tf-draft';
@@ -136,6 +137,8 @@ export function mountArticleForm(root, opts) {
   const feedsInto = flowPicker('feeds_into', pickable, article?.feeds_into || draft.feeds_into || [], L.note);
   errors.set('builds_on', { err: buildsOn.err, control: buildsOn.input });
   errors.set('feeds_into', { err: feedsInto.err, control: feedsInto.input });
+  const references = referenceEditor(article?.references || draft.references || [], L, () => saveDraft());
+  errors.set('references', { err: references.err, control: references.addButton });
 
   const body = h('textarea', { name: 'body', rows: 16, class: 'body-input', spellcheck: 'true' });
   body.value = initial.body || '';
@@ -149,7 +152,13 @@ export function mountArticleForm(root, opts) {
     preview.hidden = !showPreview;
     if (showPreview) {
       clear(preview);
-      preview.append(body.value.trim() ? renderMarkdown(body.value) : h('p', { class: 'hint', text: 'Nothing to preview yet.' }));
+      // The preview links [n] markers to the references as they stand in the form.
+      const citations = references
+        .value()
+        .map((r, i) => ({ n: i + 1, title: r.title, ...normaliseSourceUrl(r.url) }))
+        .filter((c) => c.value)
+        .map((c) => ({ ...c, url: c.value }));
+      preview.append(body.value.trim() ? renderMarkdown(body.value, { citations, describe: describeSource }) : h('p', { class: 'hint', text: 'Nothing to preview yet.' }));
     }
   };
   writeTab.addEventListener('click', () => setTab(false));
@@ -191,7 +200,8 @@ export function mountArticleForm(root, opts) {
     ? h('button', { type: 'button', class: 'button danger', text: 'Withdraw this piece', onclick: () => doWithdraw() })
     : null;
 
-  form.append(
+  append(
+    form,
     summaryBox,
     field('title', 'Title', title, { counter: L.title, required: true }),
     field('pen_name', 'Pen name', pen, { counter: isAuthor ? null : L.penName, required: true, hint: isAuthor ? 'Fixed: your mark depends on it.' : 'Any name you like. Choose a different one for each piece if you prefer.' }),
@@ -207,19 +217,20 @@ export function mountArticleForm(root, opts) {
       h('div', { class: 'body-head' }, h('label', { for: (body.id = `f-body-${++uid}`), text: 'Body' }), h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Body editor' }, writeTab, previewTab)),
       body,
       preview,
-      h('p', { class: 'hint', text: 'Markdown: *italic*, **bold**, # heading, > quote, - list, [text](https://…). HTML and images are not shown. Up to 100 KB.' }),
+      h('p', { class: 'hint', text: 'Markdown: *italic*, **bold**, # heading, > quote, - list, [text](https://…). Cite references below as [1], [2]. HTML and images are not shown. Up to 100 KB.' }),
       (() => {
         const err = h('p', { class: 'field-error', hidden: true });
         errors.set('body', { err, control: body });
         return err;
       })(),
     ),
+    references.el,
     field('external_url', 'Or: link to where it lives (optional)', link, { hint: 'If the piece is published elsewhere, paste its https:// address. Then the body can be empty.' }),
     needsTurnstile ? turnstileBox : null,
     h('div', { class: 'form-actions' }, submit, cancel, withdraw),
     status,
   );
-  root.append(heading, intro, form);
+  append(root, heading, intro, form);
 
   const turnstile = needsTurnstile ? mountTurnstile(turnstileBox, config.turnstileSiteKey) : null;
 
@@ -229,7 +240,7 @@ export function mountArticleForm(root, opts) {
     if (!isNew) return;
     draftStore.set(
       DRAFT_KEY,
-      JSON.stringify({ title: title.value, pen_name: pen.value, summary: summary.value, external_url: link.value, tags: tags.value.split(','), body: body.value, builds_on: buildsOn.value(), feeds_into: feedsInto.value() }),
+      JSON.stringify({ title: title.value, pen_name: pen.value, summary: summary.value, external_url: link.value, tags: tags.value.split(','), body: body.value, builds_on: buildsOn.value(), feeds_into: feedsInto.value(), references: references.value() }),
     );
   }
   let draftTimer = null;
@@ -272,6 +283,7 @@ export function mountArticleForm(root, opts) {
     const tagList = tags.value.split(',').map((t) => t.trim()).filter(Boolean);
     if (new Set(tagList.map((t) => t.toLowerCase())).size > L.tags) list.push({ field: 'tags', message: `At most ${L.tags} tags.` });
     if (buildsOn.value().length + feedsInto.value().length > L.flows) list.push({ field: 'builds_on', message: `At most ${L.flows} connections in total.` });
+    list.push(...references.problems());
     if (isAuthor && !pass.value.trim()) list.push({ field: 'passphrase', message: 'Enter your passphrase.' });
     return list;
   }
@@ -302,6 +314,7 @@ export function mountArticleForm(root, opts) {
         body: body.value,
         builds_on: buildsOn.value(),
         feeds_into: feedsInto.value(),
+        references: references.value(),
         ...(isAuthor ? {} : { pen_name: pen.value }),
         ...(await authorProof()),
       };
@@ -456,4 +469,102 @@ function safeParse(text) {
   } catch {
     return null;
   }
+}
+
+/**
+ * The references editor: numbered rows of title + address (+ optional note).
+ * The numbers are what the body cites as [1], [2], ...
+ */
+function referenceEditor(initial, L, onChange) {
+  const list = h('ol', { class: 'ref-rows' });
+  const err = h('p', { class: 'field-error', hidden: true });
+  const rows = [];
+
+  const renumber = () => rows.forEach((r, i) => (r.num.textContent = `[${i + 1}]`));
+  const add = (ref = {}, focus = false) => {
+    const title = h('input', { type: 'text', class: 'ref-title-input', maxlength: L.refTitle + 20, placeholder: 'Title, e.g. “Bush, As We May Think (1945)”', 'aria-label': 'Reference title' });
+    const url = h('input', { type: 'text', class: 'ref-url-input', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', placeholder: 'https://… (a page or a PDF) or a DOI, 10.1038/…', 'aria-label': 'Reference address' });
+    const note = h('input', { type: 'text', class: 'note-input', maxlength: L.note, placeholder: 'What this piece takes from it (optional)', 'aria-label': 'Reference note' });
+    const kind = h('span', { class: 'ref-kind', 'aria-live': 'polite' });
+    title.value = ref.title || '';
+    url.value = ref.url || '';
+    note.value = ref.note || '';
+    const showKind = () => {
+      const parsed = url.value.trim() ? normaliseSourceUrl(url.value) : null;
+      kind.textContent = !parsed ? '' : parsed.error ? `✗ ${parsed.error}` : describeSource({ url: parsed.value, kind: parsed.kind });
+      kind.classList.toggle('warn', Boolean(parsed?.error));
+    };
+    url.addEventListener('input', showKind);
+    showKind();
+    const row = { num: h('span', { class: 'ref-n' }), title, url, note };
+    row.el = h(
+      'li',
+      {},
+      h(
+        'div',
+        { class: 'picked-head' },
+        row.num,
+        h('div', { class: 'ref-row-actions' },
+          h('button', { type: 'button', class: 'icon-button small', 'aria-label': 'Move up', text: '↑', onclick: () => move(row, -1) }),
+          h('button', { type: 'button', class: 'icon-button small', 'aria-label': 'Remove this reference', text: '×', onclick: () => remove(row) }),
+        ),
+      ),
+      title,
+      url,
+      kind,
+      note,
+    );
+    rows.push(row);
+    list.append(row.el);
+    renumber();
+    if (focus) title.focus();
+  };
+  const remove = (row) => {
+    rows.splice(rows.indexOf(row), 1);
+    row.el.remove();
+    renumber();
+    onChange();
+  };
+  const move = (row, by) => {
+    const i = rows.indexOf(row);
+    const j = i + by;
+    if (j < 0 || j >= rows.length) return;
+    [rows[i], rows[j]] = [rows[j], rows[i]];
+    list.insertBefore(rows[Math.min(i, j)].el, rows[Math.max(i, j)].el);
+    renumber();
+    onChange();
+  };
+  for (const r of initial) add(r);
+
+  const addButton = h('button', { type: 'button', class: 'button small', text: '+ Add a reference', onclick: () => add({}, true) });
+  const value = () =>
+    rows
+      .map((r) => ({ title: r.title.value.trim(), url: r.url.value.trim(), note: r.note.value.trim() }))
+      .filter((r) => r.title || r.url || r.note);
+  const problems = () => {
+    const out = [];
+    const seen = new Map();
+    value().forEach((r, i) => {
+      const n = i + 1;
+      if (!r.title) out.push({ field: 'references', message: `Reference ${n} needs a title.` });
+      const parsed = normaliseSourceUrl(r.url);
+      if (parsed.error) out.push({ field: 'references', message: `Reference ${n}: ${parsed.error}` });
+      else if (seen.has(parsed.value)) out.push({ field: 'references', message: `References ${seen.get(parsed.value)} and ${n} are the same source.` });
+      else seen.set(parsed.value, n);
+    });
+    if (out.length > 1) return [{ field: 'references', message: out.map((p) => p.message).join(' ') }];
+    if (value().length > L.refs) out.push({ field: 'references', message: `At most ${L.refs} references.` });
+    return out;
+  };
+
+  const el = h(
+    'div',
+    { class: 'field references-field', dataset: { field: 'references' } },
+    h('label', { text: 'References (optional)' }),
+    h('p', { class: 'hint', text: 'Sources this piece draws on: a web page, a PDF or a DOI. They appear as small marks beside your piece on the map, and readers can open them. Cite them in the body as [1], [2].' }),
+    list,
+    h('div', {}, addButton),
+    err,
+  );
+  return { el, err, addButton, value, problems };
 }

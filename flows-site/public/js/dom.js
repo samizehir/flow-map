@@ -16,7 +16,8 @@ function apply(el, attrs, children) {
   return el;
 }
 
-export function append(el, children) {
+/** Like Element.append, but skips null/undefined/false (native append would print "null"). */
+export function append(el, ...children) {
   for (const child of [children].flat(Infinity)) {
     if (child === undefined || child === null || child === false) continue;
     el.append(child instanceof Node ? child : document.createTextNode(String(child)));

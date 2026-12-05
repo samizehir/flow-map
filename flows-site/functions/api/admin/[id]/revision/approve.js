@@ -22,6 +22,7 @@ export async function onRequestPost({ env, params }) {
     ...revision,
     builds_on: revision.flows.builds_on.filter((f) => live.has(f.id)),
     feeds_into: revision.flows.feeds_into.filter((f) => live.has(f.id)),
+    references: revision.refs ?? undefined, // null: the edit left references unchanged
   };
   await db.batch([...updateStatements(db, id, value), db.prepare('DELETE FROM revisions WHERE article_id = ?').bind(id)]);
   return json({ id, applied: true });

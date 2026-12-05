@@ -2,6 +2,7 @@
 // too, but only this copy is trusted.
 
 import { ID_RE } from './http.js';
+import { normaliseSourceUrl } from '../public/js/sources.js';
 
 export const LIMITS = {
   title: 160,
@@ -13,6 +14,8 @@ export const LIMITS = {
   tagLength: 32,
   flows: 20,
   note: 200,
+  refs: 30,
+  refTitle: 200,
 };
 
 // C0/C1 control characters except tab and newline, plus bidi overrides that
@@ -84,6 +87,42 @@ function parseFlowList(input, field, errors) {
 }
 
 /**
+ * References: [{ title, url, note }] -> [{ title, url (normalised), kind, note }].
+ * Blank rows are skipped; a source listed twice is an error (it would shift the [n] numbers).
+ */
+function parseRefList(input, errors) {
+  if (!Array.isArray(input)) {
+    errors.push({ field: 'references', message: 'References must be a list.' });
+    return [];
+  }
+  const out = [];
+  const seen = new Map();
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue;
+    const title = cleanText(item.title);
+    const rawUrl = cleanText(item.url);
+    const note = cleanText(item.note);
+    if (!title && !rawUrl && !note) continue;
+    const n = out.length + 1;
+    const name = title || rawUrl || `#${n}`;
+    if (!title) errors.push({ field: 'references', message: `Reference ${n} needs a title.` });
+    if (title.length > LIMITS.refTitle) errors.push({ field: 'references', message: `Reference titles must be at most ${LIMITS.refTitle} characters.` });
+    if (note.length > LIMITS.note) errors.push({ field: 'references', message: `Reference notes must be at most ${LIMITS.note} characters.` });
+    const url = normaliseSourceUrl(rawUrl);
+    if (url.error) {
+      errors.push({ field: 'references', message: `Reference ${n} (“${name}”): ${url.error}` });
+      out.push(null);
+      continue;
+    }
+    if (seen.has(url.value)) errors.push({ field: 'references', message: `References ${seen.get(url.value)} and ${n} are the same source.` });
+    seen.set(url.value, n);
+    out.push({ title, url: url.value, kind: url.kind, note: note || null });
+  }
+  if (out.length > LIMITS.refs) errors.push({ field: 'references', message: `At most ${LIMITS.refs} references.` });
+  return out.filter(Boolean);
+}
+
+/**
  * Validates an article payload. Returns { value, errors }.
  * `penName` false means the pen name is not taken from the input (author edits).
  * `selfId` rejects flows that point at the article itself.
@@ -133,6 +172,9 @@ export function validateArticle(input, { penName = true, selfId = null } = {}) {
   if (v.builds_on.length + v.feeds_into.length > LIMITS.flows) {
     errors.push({ field: 'builds_on', message: `At most ${LIMITS.flows} connections in total.` });
   }
+  // Left undefined when the payload has no references field, meaning "leave them as they are".
+  v.references = input.references === undefined ? undefined : parseRefList(input.references, errors);
+
   if (selfId && [...v.builds_on, ...v.feeds_into].some((f) => f.id === selfId)) {
     errors.push({ field: 'builds_on', message: 'An article cannot flow into itself.' });
   }

@@ -9,6 +9,7 @@ upstream lights up blue, everything downstream orange, and the rest fades.
 - **Pseudonymous.** A pen name per piece, plus an optional passphrase that produces a mark (`◆K3F9QX2A`) proving later pieces come from the same author.
 - **Authors can edit or withdraw** their own pieces with that passphrase. Edits are approved before they go live.
 - **Full text, a link out, or both.** A piece can live here, or be a summary pointing to Substack or a blog.
+- **References as a quiet sub-layer.** The sources a piece cites (web pages, PDFs, DOIs) appear as small marks beside it, with dotted ties. Hover one to see it and open it; `[1]`-style citations in the text link straight to them. A source cited by several pieces is one shared mark between them.
 - **The map arranges itself.** Linked pieces, and pieces that share neighbours and tags, drift together. The layout is the same on every visit and only changes when content does.
 - **Private by design.** No IP addresses, user agents, cookies, analytics or third-party fonts. It works in Tor Browser.
 
@@ -111,7 +112,8 @@ go live at once and the map flies to them.
 |---|---|---|
 | Readers | `/` | Pan (drag), zoom (wheel, pinch, + / −), fit to screen, search (press `/`), filter by tag or author, click a circle to read. |
 | Readers | `/a/<id>` | A link to one piece; the map opens with it selected. **Copy link** in the reader gives you this. |
-| Writers | `/submit` | Title, pen name, optional passphrase, summary, tags, "builds on" / "feeds into" links with optional "how" notes, Markdown body with preview, or a link to where the piece lives. |
+| Writers | `/submit` | Title, pen name, optional passphrase, summary, tags, "builds on" / "feeds into" links with optional "how" notes, references (title + https:// address or DOI + optional note), Markdown body with preview, or a link to where the piece lives. |
+| Readers | reference marks | Hover a small square on the map to see the source and who cites it; click to open it in a new tab (on a phone, tap for the card). In a piece, `[1]` links open the reference, and the numbered list at the end has them all. **Filter → Layers** hides the marks. |
 | Authors | reader → **Edit or withdraw** | Re-enter the pen name's passphrase to propose an edit (goes to the admin) or withdraw the piece (immediate). |
 | You | `/admin` | Approve / reject / edit / delete submissions, apply or discard proposed edits (with a line-by-line diff), unpublish or delete published pieces, remove or reload samples. |
 | Everyone | `/about` | Plain statement of what is and isn't collected. |
@@ -153,8 +155,8 @@ flows-site/
 | Method & path | Who | Does |
 |---|---|---|
 | `GET /api/config` | public | Site name, Turnstile site key, signature salt, limits. |
-| `GET /api/graph` | public | Published articles (no bodies) and the flows between them. Cached 60 s. |
-| `GET /api/articles/:id` | public | One published article with its body and the flows it declared. |
+| `GET /api/graph` | public | Published articles (no bodies), the flows between them, and the reference layer: `sources` (id, title, url, kind) and `citations` (article, source, n). Cached 60 s. |
+| `GET /api/articles/:id` | public | One published article with its body, the flows it declared and its `references`. |
 | `POST /api/articles` | public + Turnstile | New submission → `pending`. With a valid `X-Admin-Key` → `published`, no Turnstile needed. 5/hour per connection. |
 | `PATCH /api/articles/:id` | author (passphrase) + Turnstile | Proposes an edit; waits for approval. |
 | `DELETE /api/articles/:id` | author (passphrase) + Turnstile | Withdraws the piece. |
@@ -166,8 +168,28 @@ flows-site/
 | `POST` / `DELETE /api/admin/samples` | admin | Load / remove sample articles. |
 
 Every field has a server-side length limit (title 160, pen name 40, summary 300,
-body 100 KB, note 200, ≤ 8 tags, ≤ 20 links), links must point at published
-articles, self-loops are refused, and cycles are allowed.
+body 100 KB, note 200, ≤ 8 tags, ≤ 20 links, ≤ 30 references with titles ≤ 200),
+links must point at published articles, self-loops are refused, and cycles are allowed.
+
+### References
+
+Each piece can list up to 30 references: a title, an address and an optional
+note. Addresses must be `https://` or a DOI (`10.1038/30918`, `doi:…` or a
+doi.org link, all stored as `https://doi.org/…`). Tracking parameters
+(`utm_*`, `fbclid`, …) and `#fragments` are dropped, so two pieces citing the same
+page share one `sources` row; `citations` records which piece cites which source,
+its number `n` and that piece's own title and note. Sources nobody cites any more
+are deleted automatically.
+
+On the map, references never affect the layout: they are placed after the
+articles settle. A reference cited by one piece fans out beside it, in the widest
+empty angle (away from its ties and title); one cited by several sits between
+them. Marks are a square for a web page, a folded page for a PDF and a diamond for
+a DOI. Below a certain zoom only the selected piece's references stay visible.
+
+References are **links only**: PDFs are not uploaded to or stored on this site.
+The sample references point at well-known public pages (Wikipedia, arXiv, DOIs);
+they could not be checked from the build sandbox, so click through them once after deploying.
 
 ### The layout
 
@@ -276,7 +298,9 @@ backend and keep the rest of the front end as it is.
   author edits their "builds on" / "feeds into" lists, links that other authors
   declared to their piece are left alone.
 - **Additions to the brief's schema:** `external_url`, `edit_hash`, `sample`,
-  `updated_at`, `flows.declared_by`, and `revisions` and `meta` tables.
+  `updated_at`, `flows.declared_by`, and `revisions`, `meta`, `sources` and
+  `citations` tables. Schema changes to existing tables are applied automatically
+  (see `MIGRATIONS` in `lib/schema.js`).
 - **Turnstile and CSP:** the CSP allows `https://challenges.cloudflare.com` for
   scripts and frames. The widget couldn't be loaded from the development sandbox,
   so check the form once after deploying. If the widget looks broken and the

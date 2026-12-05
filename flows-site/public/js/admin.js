@@ -2,10 +2,11 @@
 // and sample content. The admin key is kept in sessionStorage only.
 
 import { api, adminKey } from './api.js';
-import { h, clear, $, byline, formatDate } from './dom.js';
+import { h, clear, $, byline, formatDate, append } from './dom.js';
 import { renderMarkdown } from './markdown.js';
 import { mountArticleForm } from './form.js';
 import { facets } from './graph.js';
+import { describeSource } from './sources.js';
 
 const root = $('#admin');
 const noticeEl = $('#notice');
@@ -43,7 +44,8 @@ function showLogin(message = '') {
       showLogin(err.message);
     }
   });
-  root.append(
+  append(
+    root,
     h('h1', { text: 'Admin' }),
     h('p', { class: 'lede', text: 'Enter the ADMIN_KEY you set in Cloudflare. It is kept only in this browser tab and forgotten when the tab closes.' }),
     form,
@@ -71,7 +73,7 @@ async function load() {
     h(
       'p',
       { class: 'counts' },
-      `${c.published} published · ${c.pending} waiting · ${c.revisions} proposed edit${c.revisions === 1 ? '' : 's'} · ${c.rejected} hidden · `,
+      `${c.published} published · ${c.pending} waiting · ${c.revisions} proposed edit${c.revisions === 1 ? '' : 's'} · ${c.rejected} hidden · ${c.sources} reference${c.sources === 1 ? '' : 's'} · `,
       h('button', {
         type: 'button',
         class: 'link-button',
@@ -142,6 +144,28 @@ function flowSummary(label, list) {
   );
 }
 
+function referenceSummary(refs) {
+  if (!refs?.length) return null;
+  return h(
+    'details',
+    {},
+    h('summary', { text: `References (${refs.length})` }),
+    h(
+      'ol',
+      { class: 'ref-list' },
+      refs.map((r) =>
+        h(
+          'li',
+          {},
+          h('a', { class: 'ref-title', href: r.url, target: '_blank', rel: 'noopener nofollow ugc', referrerpolicy: 'no-referrer', text: r.title }),
+          h('span', { class: `ref-kind kind-${r.kind}`, text: describeSource(r) }),
+          r.note ? h('span', { class: 'note', text: r.note }) : null,
+        ),
+      ),
+    ),
+  );
+}
+
 function bodyDetails(a, label = 'Read the body') {
   const details = h('details', {}, h('summary', { text: label }));
   details.addEventListener('toggle', () => {
@@ -160,6 +184,7 @@ function pendingCard(a) {
     flowSummary('Builds on', a.builds_on),
     flowSummary('Feeds into', a.feeds_into),
     a.external_url ? h('p', { class: 'meta' }, 'Link: ', h('a', { href: a.external_url, rel: 'noopener nofollow ugc', target: '_blank', referrerpolicy: 'no-referrer', text: a.external_url })) : null,
+    referenceSummary(a.references),
     bodyDetails(a),
     h(
       'div',
@@ -184,6 +209,10 @@ function revisionCard({ revision: r, current: a }) {
   const flowText = (l) => l.map((f) => graph.articles.find((x) => x.id === f.id)?.title || f.title || f.id).sort().join('; ');
   compare('Builds on', flowText(a.builds_on), flowText(r.flows.builds_on));
   compare('Feeds into', flowText(a.feeds_into), flowText(r.flows.feeds_into));
+  if (r.refs) {
+    const refText = (list) => list.map((x, i) => `[${i + 1}] ${x.title} (${x.url})`).join('\n');
+    compare('References', refText(a.references || []), refText(r.refs));
+  }
 
   const diff = (a.body || '') !== (r.body || '') ? h('details', {}, h('summary', { text: 'Body changes' }), renderDiff(a.body || '', r.body || '')) : null;
 

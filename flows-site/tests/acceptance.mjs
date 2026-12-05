@@ -211,6 +211,9 @@ try {
   await anon.waitForSelector('.turnstile-box .hint, .turnstile-box iframe', { timeout: 15000 });
   await anon.fill('input[name=passphrase]', 'wrong passphrase entirely');
   await anon.fill('input[name=title]', 'Acceptance: walking the archive (revised)');
+  await anon.locator('button', { hasText: '+ Add a reference' }).click();
+  await anon.locator('.ref-rows li').last().locator('.ref-title-input').fill('An archive of streets');
+  await anon.locator('.ref-rows li').last().locator('.ref-url-input').fill('https://example.org/streets-archive');
   await anon.locator('button[type=submit]').click();
   await anon.waitForSelector('.form-errors:not([hidden])');
   const wrongText = await anon.locator('.form-errors').textContent();
@@ -224,7 +227,9 @@ try {
   await admin.waitForSelector('text=Proposed edits (1)');
   await admin.locator('.card', { hasText: 'Edit to' }).locator('button', { hasText: 'Apply edit' }).click();
   await admin.waitForSelector('text=Proposed edits (0)');
-  check('Admin applies the edit', (await json(`/api/articles/${newId}`)).body.title === 'Acceptance: walking the archive (revised)');
+  const edited = (await json(`/api/articles/${newId}`)).body;
+  check('Admin applies the edit', edited.title === 'Acceptance: walking the archive (revised)');
+  check('An author’s edit can add references (applied on approval)', edited.references?.length === 1 && edited.references[0].url === 'https://example.org/streets-archive', JSON.stringify(edited.references));
 
   // ---------------------------------------------------------------- 6. admin-key submission publishes immediately
   const ownerCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -347,6 +352,174 @@ try {
   await mo.goto(BASE + '/');
   await mo.waitForSelector('.edge-flow');
   check('Particles animate when motion is allowed', (await mo.evaluate(() => getComputedStyle(document.querySelector('.edge-flow')).animationName)) === 'flow');
+
+  // ---------------------------------------------------------------- 12. references: the sub-layer
+  const rctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  // Stand-ins for the outside sites, so we can see a click really opens the right address.
+  await rctx.route(/^https:\/\/(en\.wikipedia\.org|arxiv\.org|doi\.org|www\.theatlantic\.com|example\.org)\//, (route) =>
+    route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>stub</title>stub' }),
+  );
+  const rp = await rctx.newPage();
+  watch(rp, 'refs');
+  const graphNow = (await json('/api/graph?fresh=1')).body;
+  const antSource = graphNow.sources.find((x) => x.title === 'Actor–network theory');
+  await rp.goto(BASE + '/');
+  await rp.waitForSelector('.ref');
+  check('Every cited source is a small mark with dotted ties to the pieces citing it', (await rp.locator('.ref').count()) === graphNow.sources.length && (await rp.locator('.ref-link').count()) === graphNow.citations.length, `${graphNow.sources.length} marks, ${graphNow.citations.length} ties`);
+  check('A source cited by several pieces is one shared mark', (await rp.locator(`.ref.is-shared[data-ref="${antSource.id}"]`).count()) === 1 && graphNow.citations.filter((c) => c.source === antSource.id).length === 3);
+  const markSize = await rp.evaluate(() => Math.max(...[...document.querySelectorAll('.ref .ref-mark')].map((m) => m.getBoundingClientRect().width)));
+  const nodeSize = await rp.evaluate(() => Math.min(...[...document.querySelectorAll('.node .node-dot')].map((m) => m.getBoundingClientRect().width)));
+  check('Reference marks are smaller than the smallest article', markSize < nodeSize, `${markSize.toFixed(1)}px vs ${nodeSize.toFixed(1)}px`);
+  // The layout is computed from articles and flows only: redo it without any references and compare.
+  const unmoved = await rp.evaluate(async () => {
+    const G = await import('/js/graph.js');
+    const L = await import('/js/layout.js');
+    const { articles, flows } = await (await fetch('/api/graph?fresh=1')).json();
+    const index = G.buildIndex(articles, flows);
+    const nodes = articles.map((a) => ({ id: a.id, r: G.nodeRadius(G.degree(index, a.id)) })).sort((a, b) => (a.id < b.id ? -1 : 1));
+    const wrap = document.querySelector('.map-wrap');
+    const aspect = wrap.clientWidth / wrap.clientHeight;
+    L.settle(L.createSimulation(nodes, index, { portrait: aspect < 1, aspect }));
+    const drawn = new Map(window.__flows.map.positions().map((p) => [p.id, p]));
+    return nodes.every((n) => Math.abs(n.x - drawn.get(n.id).x) < 1e-9 && Math.abs(n.y - drawn.get(n.id).y) < 1e-9);
+  });
+  check('References never move the articles: the layout is identical with them stripped out', unmoved);
+
+  await rp.locator(`.ref[data-ref="${antSource.id}"]`).hover();
+  await rp.waitForSelector('.ref-card:not([hidden])');
+  const refCard = await rp.evaluate(() => {
+    const c = document.querySelector('.ref-card');
+    const a = c.querySelector('.rc-open');
+    return { text: c.innerText, href: a?.getAttribute('href'), rel: a?.getAttribute('rel'), target: a?.getAttribute('target'), citers: c.querySelectorAll('.rc-cited button').length };
+  });
+  check('Hovering a mark shows the source, who cites it, and a link to open it', refCard.href === antSource.url && refCard.rel === 'noopener nofollow ugc' && refCard.target === '_blank' && refCard.citers === 3 && !/\bnull\b/.test(refCard.text), JSON.stringify(refCard));
+  await rp.locator('.ref-card .rc-open').hover();
+  await rp.waitForTimeout(400);
+  check('The card stays open while the pointer is on it', await rp.locator('.ref-card').isVisible());
+  await rp.mouse.move(5, 400);
+  await rp.waitForTimeout(500);
+  check('…and closes when the pointer leaves', await rp.locator('.ref-card').isHidden());
+  const [popup] = await Promise.all([rctx.waitForEvent('page'), rp.locator(`.ref[data-ref="${antSource.id}"]`).click()]);
+  await popup.waitForLoadState();
+  check('Clicking a mark opens the source in a new tab', popup.url() === antSource.url, popup.url());
+  const opener = await popup.evaluate(() => window.opener === null);
+  check('…without giving it a handle on this page (noopener)', opener);
+  await popup.close();
+  await rp.locator(`.ref[data-ref="${antSource.id}"]`).hover();
+  await rp.waitForSelector('.ref-card:not([hidden])');
+  await rp.locator('.ref-card .rc-cited button').first().click();
+  await rp.waitForSelector('.reader-title');
+  check('The card’s “cited by” list leads to those pieces', antSource && (await rp.locator('.reader-title').textContent()).length > 0 && /\/a\/sample000[123]$/.test(rp.url()), rp.url());
+
+  await rp.goto(BASE + '/a/sample0006');
+  await rp.waitForSelector('.ref-list li');
+  const reading = await rp.evaluate(() => ({
+    cites: [...document.querySelectorAll('.prose .cite a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('rel'), a.getAttribute('target')]),
+    list: [...document.querySelectorAll('.ref-list li')].map((li) => li.querySelector('a')?.getAttribute('href')),
+    numbers: [...document.querySelectorAll('.ref.is-active .ref-num')].map((t) => t.textContent).sort(),
+    text: document.querySelector('#drawer').innerText,
+  }));
+  const refs6 = (await json('/api/articles/sample0006')).body.references;
+  check('[n] markers in the text link straight to each reference', JSON.stringify(reading.cites) === JSON.stringify(refs6.map((r) => [String(r.n), r.url, 'noopener nofollow ugc', '_blank'])), JSON.stringify(reading.cites));
+  check('A numbered reference list closes the piece', JSON.stringify(reading.list) === JSON.stringify(refs6.map((r) => r.url)));
+  check('On the map, the selected piece’s marks show their [n] numbers', JSON.stringify(reading.numbers) === '["1","2","3"]', reading.numbers.join(','));
+  check('No stray "null" text in the reader', !/\bnull\b/.test(reading.text));
+  const cite2 = rp.locator('.prose .cite a').nth(1);
+  const cite2Source = await cite2.getAttribute('data-source');
+  await cite2.hover();
+  check('Hovering a citation lights up its mark on the map', (await rp.locator(`.ref.is-pulse[data-ref="${cite2Source}"]`).count()) === 1);
+  const [popup2] = await Promise.all([rctx.waitForEvent('page'), cite2.click()]);
+  await popup2.waitForLoadState();
+  check('Pressing a citation opens that reference', popup2.url() === refs6[1].url, popup2.url());
+  await popup2.close();
+
+  // Zoomed far out, only the selected piece's references stay on the map.
+  await rp.evaluate(() => {
+    for (let i = 0; i < 12 && window.__flows.map.transform.k > 0.4; i++) document.querySelector('#zoom-out').click();
+  });
+  await rp.waitForTimeout(200);
+  const far = await rp.evaluate(() => ({
+    k: window.__flows.map.transform.k,
+    shown: [...document.querySelectorAll('.ref')].filter((r) => getComputedStyle(r).display !== 'none').length,
+    active: document.querySelectorAll('.ref.is-active').length,
+  }));
+  check('Zoomed out, the layer thins to the selected piece’s references', far.k < 0.55 && far.shown === far.active, JSON.stringify(far));
+  await rp.screenshot({ path: join(SHOTS, '10-refs-zoomed-out.png') });
+
+  // The switch hides the whole layer, and the choice sticks in this browser.
+  await rp.goto(BASE + '/');
+  await rp.waitForSelector('.ref');
+  await rp.click('#filter-button');
+  await rp.locator('.layer-switch input[type=checkbox]').uncheck();
+  check('The layer can be switched off', await rp.locator('.refs').isHidden());
+  await rp.reload();
+  await rp.waitForSelector('.node');
+  check('…and stays off after a reload', await rp.locator('.refs').isHidden());
+  await rp.click('#filter-button');
+  await rp.locator('.layer-switch input[type=checkbox]').check();
+  check('…and back on', await rp.locator('.refs').isVisible());
+  await rp.keyboard.press('Escape');
+
+  // Submitting with references: one shared with an existing piece (as a DOI), one new PDF.
+  await rp.evaluate((k) => sessionStorage.setItem('tf-admin-key', k), ADMIN);
+  await rp.goto(BASE + '/submit');
+  await rp.waitForSelector('.article-form');
+  await rp.fill('input[name=title]', 'Acceptance: a piece with references');
+  await rp.fill('input[name=pen_name]', 'Citer');
+  await rp.fill('textarea[name=body]', 'Small worlds [1], and a new paper [2]. Not a citation: [9].');
+  await rp.locator('button', { hasText: '+ Add a reference' }).click();
+  await rp.locator('.ref-rows li').nth(0).locator('.ref-title-input').fill('Watts & Strogatz');
+  await rp.locator('.ref-rows li').nth(0).locator('.ref-url-input').fill('https://doi.org/10.1038/30918');
+  await rp.locator('button', { hasText: '+ Add a reference' }).click();
+  await rp.locator('.ref-rows li').nth(1).locator('.ref-title-input').fill('A new paper');
+  await rp.locator('.ref-rows li').nth(1).locator('.ref-url-input').fill('https://example.org/new-paper.pdf?utm_source=mail');
+  await rp.locator('.ref-rows li').nth(1).locator('.note-input').fill('Where the second claim comes from.');
+  const kinds = await rp.locator('.ref-rows .ref-kind').allTextContents();
+  check('The form recognises DOIs and PDFs as you type', kinds[0] === 'DOI 10.1038/30918' && kinds[1] === 'PDF · example.org', kinds.join(' | '));
+  await rp.locator('.tab', { hasText: 'Preview' }).click();
+  check('The preview links [1] and [2] but leaves [9] alone', (await rp.locator('.body-preview .cite a').count()) === 2 && (await rp.locator('.body-preview').innerText()).includes('[9]'));
+  await rp.locator('.tab', { hasText: 'Write' }).click();
+  await rp.locator('button[type=submit]', { hasText: 'Publish' }).click();
+  await rp.waitForURL(/\/a\/[0-9a-z]{10}$/);
+  await rp.waitForSelector('.ref-list li');
+  const citerId = rp.url().split('/a/')[1];
+  const graphAfter = (await json('/api/graph?fresh=1')).body;
+  const watts = graphAfter.sources.find((x) => x.url === 'https://doi.org/10.1038/30918');
+  const fresh = graphAfter.sources.find((x) => x.url === 'https://example.org/new-paper.pdf');
+  check('Citing a source another piece cites joins the existing mark', graphAfter.citations.filter((c) => c.source === watts.id).map((c) => c.article).includes(citerId) && graphAfter.sources.length === graphNow.sources.length + 1, `${graphAfter.sources.length} sources`);
+  check('A new source gets its own mark, kind PDF, tracking parameters dropped', fresh?.kind === 'pdf' && (await rp.locator(`.ref.kind-pdf[data-ref="${fresh.id}"]`).count()) === 1);
+  await rp.waitForTimeout(1200);
+  await rp.screenshot({ path: join(SHOTS, '11-refs-new-piece.png') });
+
+  await rp.goto(BASE + '/submit');
+  await rp.waitForSelector('.article-form');
+  await rp.fill('input[name=title]', 'Acceptance: insecure reference');
+  await rp.fill('textarea[name=body]', 'x');
+  await rp.locator('button', { hasText: '+ Add a reference' }).click();
+  await rp.locator('.ref-rows li').nth(0).locator('.ref-title-input').fill('Insecure');
+  await rp.locator('.ref-rows li').nth(0).locator('.ref-url-input').fill('http://insecure.example.org/paper');
+  await rp.locator('button[type=submit]').click();
+  await rp.waitForSelector('.form-errors:not([hidden])');
+  check('An http:// reference is refused before sending', (await rp.locator('.references-field .field-error').textContent()).includes('https://'));
+  check('…and by the server too', (await adminPost('/api/articles', { title: 'x', body: 'y', references: [{ title: 'js', url: 'javascript:alert(1)' }] })).status === 400);
+
+  const evilRef = await adminPost('/api/articles', {
+    title: 'Acceptance: hostile reference',
+    body: 'See [1].',
+    references: [{ title: '<img src=x onerror="window.__xss=21">Evil source', url: 'https://example.org/evil', note: '<script>window.__xss=22</script>' }],
+  });
+  await rp.goto(`${BASE}/a/${evilRef.body.id}`);
+  await rp.waitForSelector('.ref-list li');
+  const evilSource = (await json('/api/graph?fresh=1')).body.sources.find((x) => x.url === 'https://example.org/evil');
+  await rp.locator(`.ref[data-ref="${evilSource.id}"]`).hover();
+  await rp.waitForSelector('.ref-card:not([hidden])');
+  const inert = await rp.evaluate(() => ({
+    flag: window.__xss,
+    bad: document.querySelectorAll('.ref-card img, .ref-card script, .ref-list img, .ref-list script').length,
+    shown: document.querySelector('.ref-list .ref-title').textContent.startsWith('<img'),
+  }));
+  check('HTML in a reference title or note shows as plain text', inert.flag === undefined && inert.bad === 0 && inert.shown, JSON.stringify(inert));
+  await rctx.close();
 
   // ---------------------------------------------------------------- 10. rate limit (not stored in D1)
   let limited = false;

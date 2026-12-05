@@ -9,7 +9,8 @@ export async function onRequestGet({ env }) {
        (SELECT COUNT(*) FROM articles WHERE status = 'pending') AS pending,
        (SELECT COUNT(*) FROM articles WHERE status = 'rejected') AS rejected,
        (SELECT COUNT(*) FROM articles WHERE sample = 1) AS samples,
-       (SELECT COUNT(*) FROM revisions) AS revisions`,
+       (SELECT COUNT(*) FROM revisions) AS revisions,
+       (SELECT COUNT(*) FROM sources) AS sources`,
   ).first();
 
   const checks = [

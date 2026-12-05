@@ -1,7 +1,7 @@
 // The home page: the map, search, filters, the reading panel and the submit form.
 
 import { api, adminKey } from './api.js';
-import { h, clear, $, byline, storage } from './dom.js';
+import { h, clear, $, byline, storage, append } from './dom.js';
 import { authorKey, buildIndex, degree, facets, highlightFor, search } from './graph.js';
 import { createMap } from './map.js';
 import { renderReader } from './reader.js';
@@ -43,6 +43,7 @@ const state = {
   signature: '',
   returnFocus: null,
   guardUntil: 0,
+  showRefs: local.get('tf-refs') !== 'off',
 };
 
 const map = createMap(els.map, {
@@ -151,6 +152,7 @@ function select(id, { push = true, fly = true, retried = false } = {}) {
     onTag: (tag) => setFilter('tags', tag, true),
     onAuthor: (a) => setFilter('authors', authorKey(a), true),
     onEdit: (a) => openAuthorEdit(a),
+    onSourceHover: (sourceId) => map.highlightSource(sourceId),
   });
   els.drawerBody.scrollTop = 0;
   heading.focus({ preventScroll: true });
@@ -368,6 +370,22 @@ function renderFilterPanel() {
   const group = (title, items) =>
     h('div', { class: 'filter-group' }, h('h2', { text: title }), items.length ? h('div', { class: 'chips' }, items) : h('p', { class: 'hint', text: 'None yet.' }));
   els.filterPanel.append(
+    h(
+      'div',
+      { class: 'filter-group layer-switch' },
+      h('h2', { text: 'Layers' }),
+      h(
+        'label',
+        { class: 'switch' },
+        (() => {
+          const box = h('input', { type: 'checkbox', checked: state.showRefs, onchange: (e) => setRefsVisible(e.target.checked) });
+          return box;
+        })(),
+        h('span', { class: 'ref-glyph', 'aria-hidden': 'true' }),
+        h('span', { text: `References (${state.index?.sources.size || 0})` }),
+        h('span', { class: 'hint', text: ' sources the pieces cite, drawn small beside them' }),
+      ),
+    ),
     group(
       'Tags',
       state.facets.tags.map(({ tag, count }) =>
@@ -430,7 +448,7 @@ function updateLegend() {
 let noticeTimer = null;
 function notice(message, { sticky = false, action = null } = {}) {
   clear(els.notice);
-  els.notice.append(h('span', { text: message }), action);
+  append(els.notice, h('span', { text: message }), action);
   els.notice.hidden = false;
   clearTimeout(noticeTimer);
   if (!sticky) noticeTimer = setTimeout(() => (els.notice.hidden = true), 6000);
@@ -438,12 +456,22 @@ function notice(message, { sticky = false, action = null } = {}) {
 
 // --- data --------------------------------------------------------------------------------
 
+// The reference layer can be switched off; the choice is remembered in this browser only.
+function setRefsVisible(on) {
+  state.showRefs = on;
+  local.set('tf-refs', on ? 'on' : 'off');
+  map.setRefsVisible(on);
+  els.legend.classList.toggle('refs-off', !on);
+}
+
 function useGraph(graph, { animate = false } = {}) {
-  const signature = JSON.stringify([graph.articles.map((a) => [a.id, a.title, a.updated_at, a.tags]), graph.flows]);
+  const sources = graph.sources || [];
+  const citations = graph.citations || [];
+  const signature = JSON.stringify([graph.articles.map((a) => [a.id, a.title, a.updated_at, a.tags]), graph.flows, sources, citations]);
   if (signature === state.signature) return false;
   state.signature = signature;
   state.articles = graph.articles;
-  state.index = buildIndex(graph.articles, graph.flows);
+  state.index = buildIndex(graph.articles, graph.flows, sources, citations);
   state.facets = facets(graph.articles);
   map.setData(state.index, { animate });
   els.empty.hidden = graph.articles.length > 0;
@@ -451,6 +479,7 @@ function useGraph(graph, { animate = false } = {}) {
   const f = state.index.edges.length;
   els.legendCount.textContent = `${n} piece${n === 1 ? '' : 's'}, ${f} flow${f === 1 ? '' : 's'}`;
   els.legend.classList.toggle('no-hubs', !graph.articles.some((a) => degree(state.index, a.id) >= 4));
+  els.legend.classList.toggle('no-refs', state.index.sources.size === 0);
   if (state.selected && !state.index.byId.has(state.selected)) closeDrawer();
   else if (state.selected) map.setState({ highlight: highlightFor(state.index, state.selected) });
   applyFilters();
@@ -481,6 +510,7 @@ async function start() {
     els.siteTitle.textContent = config.siteName;
     if (adminKey.get()) els.adminLink.hidden = false;
     useGraph(graph);
+    setRefsVisible(state.showRefs);
     map.fit({ duration: 0 });
     route();
   } catch (err) {

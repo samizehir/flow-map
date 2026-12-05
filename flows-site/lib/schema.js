@@ -41,8 +41,27 @@ export const SCHEMA = [
   external_url TEXT,
   tags         TEXT NOT NULL DEFAULT '[]',
   flows        TEXT NOT NULL DEFAULT '{"builds_on":[],"feeds_into":[]}', -- JSON
+  refs         TEXT,                            -- JSON list of references, or NULL for "unchanged"
   created_at   TEXT NOT NULL                    -- YYYY-MM-DD
 )`,
+  // References: the sub-layer of sources articles cite. One row per distinct
+  // address, so a source cited by several articles is shared between them.
+  `CREATE TABLE IF NOT EXISTS sources (
+  id         TEXT PRIMARY KEY,                  -- 10-char random base32
+  url        TEXT NOT NULL UNIQUE,              -- normalised https:// address (DOIs become https://doi.org/...)
+  title      TEXT NOT NULL,                     -- the title it was first cited under
+  kind       TEXT NOT NULL DEFAULT 'web' CHECK (kind IN ('web', 'pdf', 'doi')),
+  created_at TEXT NOT NULL                      -- YYYY-MM-DD
+)`,
+  `CREATE TABLE IF NOT EXISTS citations (
+  article_id TEXT NOT NULL REFERENCES articles (id) ON DELETE CASCADE,
+  source_id  TEXT NOT NULL REFERENCES sources (id) ON DELETE CASCADE,
+  position   INTEGER NOT NULL,                  -- the n in [n] in the article body
+  title      TEXT NOT NULL,                     -- how this article names the source (<= 200)
+  note       TEXT,                              -- <= 200: what the article takes from it
+  PRIMARY KEY (article_id, source_id)
+)`,
+  `CREATE INDEX IF NOT EXISTS citations_source ON citations (source_id)`,
   `CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -56,3 +75,11 @@ export const schemaSql = () =>
     '',
     ...SCHEMA.map((s) => `${s};\n`),
   ].join('\n');
+
+/**
+ * Changes to tables that may already exist from an earlier version. Each entry
+ * is tried in turn: `check` fails (throws) when the change is still needed.
+ */
+export const MIGRATIONS = [
+  { check: 'SELECT refs FROM revisions LIMIT 0', apply: 'ALTER TABLE revisions ADD COLUMN refs TEXT' },
+];

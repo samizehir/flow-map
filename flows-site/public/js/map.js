@@ -2,8 +2,9 @@
 // zoom, pinch, node dragging and the drifting particles along each edge.
 // Everything from the API reaches the DOM as text nodes only.
 
-import { h, s, clear, prefersReducedMotion, byline } from './dom.js';
-import { degree, hash32, nodeRadius } from './graph.js';
+import { h, s, clear, prefersReducedMotion, byline, append } from './dom.js';
+import { degree, hash32, nodeRadius, placeSources } from './graph.js';
+import { describeSource } from './sources.js';
 import { createSimulation, settle } from './layout.js';
 
 const MIN_K = 0.15;
@@ -15,20 +16,27 @@ const CURVE = 0.13; // how far ties bow away from a straight line, as a share of
 const GRID = 28; // graph-paper spacing at zoom 1
 const HEAD = 7; // arrowhead length in map units
 const PARTICLE_PERIOD = 26; // must match the dash period in site.css
+const REF_K = 0.55; // below this zoom, reference marks show only for the selected piece
 
 export function createMap(container, { onSelect, insets = () => ({ top: 0, right: 0, bottom: 0 }), layout = {} }) {
   const svg = s('svg', { class: 'map', 'aria-label': 'Map of articles. Each circle is an article; arrows show how ideas flow.' });
   const viewport = s('g', { class: 'viewport' });
   const edgeLayer = s('g', { class: 'edges', 'aria-hidden': 'true' });
+  // The reference sub-layer sits under the articles: faint dotted ties and small marks.
+  const refLinkLayer = s('g', { class: 'ref-links', 'aria-hidden': 'true' });
+  const refLayer = s('g', { class: 'refs' });
   const nodeLayer = s('g', { class: 'nodes' });
-  viewport.append(edgeLayer, nodeLayer);
+  viewport.append(edgeLayer, refLinkLayer, refLayer, nodeLayer);
   svg.append(viewport);
   const tooltip = h('div', { class: 'tooltip', role: 'tooltip', hidden: true });
-  container.append(svg, tooltip);
+  const refCard = h('div', { class: 'ref-card', role: 'dialog', 'aria-label': 'Reference', hidden: true });
+  container.append(svg, tooltip, refCard);
 
   let nodes = [];
   let byId = new Map();
   let edges = [];
+  let refs = [];
+  let refById = new Map();
   let simulation = null;
   let index = null;
   let t = { x: 0, y: 0, k: 1 };
@@ -48,8 +56,10 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
     container.style.backgroundPosition = `${t.x}px ${t.y}px`;
     if (t.k !== lastK) {
       lastK = t.k;
+      svg.classList.toggle('refs-far', t.k < REF_K);
       scheduleLabels();
     }
+    if (!refCard.hidden) positionRefCard();
   }
 
   // --- labels: greedy placement so titles don't overlap each other or other nodes ---
@@ -124,6 +134,7 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
         n.markEl.setAttribute('height', 17 / k);
       }
     }
+    placeRefs();
   }
   let labelFrame = null;
   let lastLabels = 0;
@@ -187,11 +198,169 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
       e.flow.setAttribute('d', d);
       e.head.setAttribute('transform', `translate(${tipX},${tipY}) rotate(${(Math.atan2(uy, ux) * 180) / Math.PI})`);
     }
+    placeRefs();
+  }
+
+  // --- references --------------------------------------------------------------
+
+  function placeRefs() {
+    if (!refs.length) return;
+    // Titles count as obstacles at their size at zoom 1, so marks don't shift as you zoom.
+    const pos = new Map(nodes.map((n) => [n.id, { x: n.px, y: n.py, r: n.r, labelLeft: n.labelSide, labelW: labelFont ? labelWidth(n) : 0 }]));
+    const placed = placeSources(index, pos);
+    for (const r of refs) {
+      const p = placed.get(r.id);
+      if (!p) continue;
+      r.px = p.x;
+      r.py = p.y;
+      r.el.setAttribute('transform', `translate(${p.x},${p.y})`);
+      for (const l of r.links) {
+        const a = byId.get(l.article);
+        const dx = p.x - a.px;
+        const dy = p.y - a.py;
+        const len = Math.hypot(dx, dy) || 1;
+        l.line.setAttribute('x1', a.px + (dx / len) * (a.r + 1.5));
+        l.line.setAttribute('y1', a.py + (dy / len) * (a.r + 1.5));
+        l.line.setAttribute('x2', p.x - (dx / len) * 4);
+        l.line.setAttribute('y2', p.y - (dy / len) * 4);
+      }
+    }
+  }
+
+  // Marks by kind: a plain square for a web page, a folded page for a PDF, a diamond for a DOI.
+  const REF_SHAPES = {
+    web: () => s('rect', { class: 'ref-mark', x: -3, y: -3, width: 6, height: 6 }),
+    pdf: () => [s('path', { class: 'ref-mark', d: 'M-3,-4 H1.2 L3,-2.2 V4 H-3 Z' }), s('path', { class: 'ref-fold', d: 'M1.2,-4 V-2.2 H3' })],
+    doi: () => s('path', { class: 'ref-mark', d: 'M0,-4.2 L4.2,0 L0,4.2 L-4.2,0 Z' }),
+  };
+
+  function buildRefs() {
+    clear(refLinkLayer);
+    clear(refLayer);
+    refs = [...index.sources.values()].map((src) => {
+      const shared = src.citedBy.length > 1;
+      const r = { id: src.id, src, links: [] };
+      r.numEl = s('text', { class: 'ref-num', x: 6, y: -5 });
+      r.el = s(
+        'g',
+        {
+          class: ['ref', `kind-${src.kind}`, shared && 'is-shared'],
+          tabindex: '-1',
+          role: 'button',
+          'aria-label': `Reference: ${src.title}`,
+          dataset: { ref: src.id },
+        },
+        s('circle', { class: 'ref-hit', r: 9 }),
+        (REF_SHAPES[src.kind] || REF_SHAPES.web)(),
+        r.numEl,
+      );
+      for (const article of src.citedBy) {
+        const line = s('line', { class: 'ref-link' });
+        r.links.push({ article, line });
+        refLinkLayer.append(line);
+      }
+      refLayer.append(r.el);
+      return r;
+    });
+    refById = new Map(refs.map((r) => [r.id, r]));
+    hideRefCard(true);
+  }
+
+  // The card: hover a mark (or tap it on a touch screen) to see the source and open it.
+  let cardRef = null;
+  let cardPinned = false;
+  let cardTimer = null;
+
+  function showRefCard(r, { pinned = false } = {}) {
+    clearTimeout(cardTimer);
+    if (cardRef === r && !refCard.hidden) {
+      cardPinned = cardPinned || pinned;
+      return;
+    }
+    cardRef = r;
+    cardPinned = pinned;
+    const src = r.src;
+    clear(refCard);
+    const citers = src.citedBy.map((id) => index.byId.get(id)).filter(Boolean);
+    append(
+      refCard,
+      h('p', { class: 'rc-kind', text: describeSource(src) }),
+      h('p', { class: 'rc-title', text: src.title }),
+      h(
+        'p',
+        { class: 'rc-cited' },
+        h('span', { class: 'rc-label', text: 'cited by ' }),
+        citers.map((a, i) => [
+          i ? ', ' : '',
+          h('button', {
+            type: 'button',
+            class: 'link-button',
+            text: a.title,
+            onclick: () => {
+              hideRefCard(true);
+              onSelect(a.id);
+            },
+          }),
+        ]),
+      ),
+      /^https:\/\//.test(src.url)
+        ? h('a', { class: 'rc-open', href: src.url, target: '_blank', rel: 'noopener nofollow ugc', referrerpolicy: 'no-referrer', text: src.kind === 'pdf' ? 'Open the PDF ↗' : 'Open reference ↗' })
+        : null,
+      pinned ? h('button', { type: 'button', class: 'rc-close', 'aria-label': 'Close', text: '×', onclick: () => hideRefCard(true) }) : null,
+    );
+    refCard.hidden = false;
+    r.el.classList.add('is-pulse');
+    positionRefCard();
+  }
+
+  function positionRefCard() {
+    if (!cardRef || cardRef.px === undefined) return;
+    const sx = cardRef.px * t.k + t.x;
+    const sy = cardRef.py * t.k + t.y;
+    const W = container.clientWidth;
+    const H = container.clientHeight;
+    const cw = refCard.offsetWidth;
+    const ch = refCard.offsetHeight;
+    let x = sx + 12;
+    let y = sy - 14;
+    if (x + cw > W - 8) x = sx - cw - 12;
+    if (y + ch > H - 8) y = H - ch - 8;
+    refCard.style.transform = `translate(${Math.max(8, x)}px, ${Math.max(8, y)}px)`;
+  }
+
+  function hideRefCard(now = false) {
+    clearTimeout(cardTimer);
+    const hide = () => {
+      if (cardRef) cardRef.el.classList.remove('is-pulse');
+      cardRef = null;
+      cardPinned = false;
+      refCard.hidden = true;
+    };
+    if (now) hide();
+    else cardTimer = setTimeout(hide, 280);
+  }
+  refCard.addEventListener('pointerenter', () => clearTimeout(cardTimer));
+  refCard.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !cardPinned && hideRefCard());
+  refCard.addEventListener('keydown', (e) => e.key === 'Escape' && hideRefCard(true));
+
+  const refFrom = (target) => {
+    const el = target.closest?.('.ref');
+    return el ? refById.get(el.dataset.ref) : null;
+  };
+
+  function activateRef(r, pointerType) {
+    if (pointerType === 'mouse' && /^https:\/\//.test(r.src.url)) {
+      // A click on the mark goes straight to the source, in a new tab.
+      window.open(r.src.url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    showRefCard(r, { pinned: true });
   }
 
   function buildElements() {
     clear(edgeLayer);
     clear(nodeLayer);
+    buildRefs();
     for (const e of edges) {
       e.line = s('path', { class: 'edge-line' });
       e.flow = s('path', { class: 'edge-flow' });
@@ -254,6 +423,20 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
       c.toggle('is-up', up);
       c.toggle('is-down', down);
       c.toggle('is-faded', Boolean(faded) && !(up || down));
+    }
+    // References: the selected piece's own are drawn darker, with their [n] numbers.
+    const numbers = new Map(((selected && index.citations.get(selected)) || []).map((c) => [c.source, c.n]));
+    for (const r of refs) {
+      const active = numbers.has(r.id);
+      const anyVisible = r.src.citedBy.some(visible);
+      r.el.classList.toggle('is-active', active);
+      r.el.classList.toggle('is-faded', (Boolean(selected) && !active) || !anyVisible);
+      r.numEl.textContent = active ? String(numbers.get(r.id)) : '';
+      for (const l of r.links) {
+        const on = active && l.article === selected;
+        l.line.classList.toggle('is-active', on);
+        l.line.classList.toggle('is-faded', (Boolean(selected) && !on) || !visible(l.article));
+      }
     }
     scheduleLabels();
   }
@@ -409,7 +592,8 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
   function showTooltip(n, clientX, clientY) {
     const a = n.article;
     clear(tooltip);
-    tooltip.append(
+    append(
+      tooltip,
       h('strong', { class: 'tt-title', text: a.title }),
       h('span', { class: 'tt-by' }, byline(a)),
       a.summary ? h('span', { class: 'tt-summary', text: a.summary }) : null,
@@ -464,7 +648,12 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
     if (pointers.size > 2) return;
     const p = local(e);
     const n = nodeFrom(e.target);
-    gesture = n ? { type: 'node', node: n, start: p, dragging: false } : { type: 'pan', start: p, t0: { ...t }, moved: false };
+    const r = n ? null : refFrom(e.target);
+    if (!r && !refCard.contains(e.target) && cardPinned) hideRefCard(true);
+    // A press on a reference mark is a tap unless it moves; then it pans like the background.
+    gesture = n
+      ? { type: 'node', node: n, start: p, dragging: false }
+      : { type: 'pan', start: p, t0: { ...t }, moved: false, ref: r };
   });
 
   svg.addEventListener('pointermove', (e) => {
@@ -473,6 +662,12 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
         const n = nodeFrom(e.target);
         if (n) showTooltip(n, e.clientX, e.clientY);
         else hideTooltip();
+        const r = n ? null : refFrom(e.target);
+        if (r) {
+          clearTimeout(cardTimer);
+          if (cardRef !== r) cardTimer = setTimeout(() => showRefCard(r), 90);
+        } else if (!refCard.hidden && !cardPinned) hideRefCard();
+        else if (refCard.hidden) clearTimeout(cardTimer);
       }
       return;
     }
@@ -526,7 +721,10 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
       }
       svg.classList.remove('dragging');
     } else if (gesture?.type === 'pan' && !gesture.moved && e.type === 'pointerup') {
-      onSelect(null);
+      if (gesture.ref) {
+        if (e.pointerType !== 'mouse') swallowClick = true;
+        activateRef(gesture.ref, e.pointerType);
+      } else onSelect(null);
     }
     gesture = null;
   }
@@ -549,6 +747,7 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
       e.preventDefault();
       if (animation) cancelAnimationFrame(animation);
       hideTooltip();
+      if (!cardPinned) hideRefCard(true);
       const p = local(e);
       const unit = e.deltaMode === 1 ? 0.05 : e.deltaMode === 2 ? 0.5 : 0.0022;
       zoomAround(p.x, p.y, Math.exp(-e.deltaY * unit));
@@ -576,6 +775,15 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
 
   return {
     setData,
+    /** Shows or hides the whole reference layer. */
+    setRefsVisible(on) {
+      svg.classList.toggle('refs-hidden', !on);
+      if (!on) hideRefCard(true);
+    },
+    /** Briefly emphasises one reference mark (e.g. while its [n] is hovered in the reader). */
+    highlightSource(id) {
+      for (const r of refs) r.el.classList.toggle('is-pulse', r.id === id || r === cardRef);
+    },
     setState(next) {
       state = { ...state, ...next };
       applyState();

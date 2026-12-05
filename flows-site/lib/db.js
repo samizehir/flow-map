@@ -1,9 +1,10 @@
 // All database access. Every query is parameterised.
 
-import { SCHEMA } from './schema.js';
-import { SAMPLE_ARTICLES, SAMPLE_FLOWS } from './samples.js';
+import { MIGRATIONS, SCHEMA } from './schema.js';
+import { SAMPLE_ARTICLES, SAMPLE_FLOWS, SAMPLE_REFERENCES } from './samples.js';
 import { HttpError, today } from './http.js';
-import { base32, sha256 } from './crypto.js';
+import { base32, randomId, sha256 } from './crypto.js';
+import { normaliseSourceUrl } from '../public/js/sources.js';
 
 let ready = null;
 
@@ -17,6 +18,13 @@ export function ensureSchema(env) {
 async function init(env) {
   const db = env.DB;
   await db.batch(SCHEMA.map((sql) => db.prepare(sql)));
+  for (const m of MIGRATIONS) {
+    try {
+      await db.prepare(m.check).all();
+    } catch {
+      await db.prepare(m.apply).run();
+    }
+  }
   if (env.SEED_SAMPLES === 'false') return;
   const seeded = await db.prepare("SELECT value FROM meta WHERE key = 'samples_seeded'").first();
   if (seeded) return;
@@ -46,7 +54,7 @@ function toArticle(row) {
 }
 
 export async function getGraph(db) {
-  const [articles, flows] = await db.batch([
+  const [articles, flows, citations, sources] = await db.batch([
     db.prepare(
       `SELECT ${PUBLIC_COLUMNS}, (external_url IS NOT NULL) AS has_link FROM articles WHERE status = 'published' ORDER BY id`,
     ),
@@ -57,8 +65,55 @@ export async function getGraph(db) {
          JOIN articles t ON t.id = f.target_id AND t.status = 'published'
         ORDER BY f.source_id, f.target_id`,
     ),
+    db.prepare(
+      `SELECT c.article_id AS article, c.source_id AS source, c.position AS n
+         FROM citations c
+         JOIN articles a ON a.id = c.article_id AND a.status = 'published'
+        ORDER BY c.article_id, c.position`,
+    ),
+    db.prepare(
+      `SELECT s.id, s.title, s.url, s.kind
+         FROM sources s
+        WHERE EXISTS (SELECT 1 FROM citations c JOIN articles a ON a.id = c.article_id AND a.status = 'published' WHERE c.source_id = s.id)
+        ORDER BY s.id`,
+    ),
   ]);
-  return { articles: articles.results.map(toArticle), flows: flows.results };
+  return { articles: articles.results.map(toArticle), flows: flows.results, sources: sources.results, citations: citations.results };
+}
+
+/** An article's references, in citation order. */
+export async function getReferences(db, id) {
+  const { results } = await db
+    .prepare(
+      `SELECT c.position AS n, c.title, c.note, s.id AS source_id, s.url, s.kind
+         FROM citations c JOIN sources s ON s.id = c.source_id
+        WHERE c.article_id = ? ORDER BY c.position`,
+    )
+    .bind(id)
+    .all();
+  return results;
+}
+
+/** Removes sources that no article cites any more. */
+const collectSources = (db) => db.prepare('DELETE FROM sources WHERE NOT EXISTS (SELECT 1 FROM citations c WHERE c.source_id = sources.id)');
+
+/**
+ * Statements that replace an article's references. A source is matched by its
+ * normalised address, so citing something another article already cites links
+ * both articles to the same reference.
+ */
+export function citationStatements(db, articleId, refs) {
+  const stmts = [db.prepare('DELETE FROM citations WHERE article_id = ?').bind(articleId)];
+  refs.forEach((r, i) => {
+    stmts.push(
+      db.prepare('INSERT OR IGNORE INTO sources (id, url, title, kind, created_at) VALUES (?, ?, ?, ?, ?)').bind(randomId(), r.url, r.title, r.kind, today()),
+      db
+        .prepare('INSERT OR IGNORE INTO citations (article_id, source_id, position, title, note) SELECT ?, id, ?, ?, ? FROM sources WHERE url = ?')
+        .bind(articleId, i + 1, r.title, r.note || null, r.url),
+    );
+  });
+  stmts.push(collectSources(db));
+  return stmts;
 }
 
 /** The flows an article's own form declared, split into its two lists. */
@@ -88,13 +143,18 @@ export async function getArticle(db, id, { status = 'published' } = {}) {
     ? await db.prepare('SELECT * FROM articles WHERE id = ? AND status = ?').bind(id, status).first()
     : await db.prepare('SELECT * FROM articles WHERE id = ?').bind(id).first();
   if (!row) return null;
-  return { ...toArticle(row), ...(await getDeclaredFlows(db, id)) };
+  return { ...toArticle(row), ...(await getDeclaredFlows(db, id)), references: await getReferences(db, id) };
 }
 
 export async function getRevision(db, id) {
   const row = await db.prepare('SELECT * FROM revisions WHERE article_id = ?').bind(id).first();
   if (!row) return null;
-  return { ...row, tags: parseJson(row.tags, []), flows: parseJson(row.flows, { builds_on: [], feeds_into: [] }) };
+  return {
+    ...row,
+    tags: parseJson(row.tags, []),
+    flows: parseJson(row.flows, { builds_on: [], feeds_into: [] }),
+    refs: row.refs == null ? null : parseJson(row.refs, null),
+  };
 }
 
 /** Throws a 400 unless every linked article exists and is published. */
@@ -148,6 +208,7 @@ export async function insertArticle(db, a, flows) {
         today(),
       ),
     ...flowInserts(db, a.id, flows),
+    ...citationStatements(db, a.id, a.references || []),
   ]);
 }
 
@@ -161,14 +222,15 @@ export function updateStatements(db, id, v, { penName = false, flows = true } = 
       .bind(v.title, v.summary, v.body, v.external_url, JSON.stringify(v.tags), today(), ...(penName ? [v.pen_name] : []), id),
   ];
   if (flows) stmts.push(...replaceFlows(db, id, v));
+  if (v.references !== undefined) stmts.push(...citationStatements(db, id, v.references));
   return stmts;
 }
 
 export function saveRevision(db, id, v) {
   return db
     .prepare(
-      `INSERT OR REPLACE INTO revisions (article_id, title, summary, body, external_url, tags, flows, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO revisions (article_id, title, summary, body, external_url, tags, flows, refs, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       id,
@@ -178,6 +240,7 @@ export function saveRevision(db, id, v) {
       v.external_url,
       JSON.stringify(v.tags),
       JSON.stringify({ builds_on: v.builds_on, feeds_into: v.feeds_into }),
+      v.references === undefined ? null : JSON.stringify(v.references),
       today(),
     )
     .run();
@@ -187,7 +250,9 @@ export async function deleteArticle(db, id) {
   await db.batch([
     db.prepare('DELETE FROM flows WHERE source_id = ?1 OR target_id = ?1 OR declared_by = ?1').bind(id),
     db.prepare('DELETE FROM revisions WHERE article_id = ?').bind(id),
+    db.prepare('DELETE FROM citations WHERE article_id = ?').bind(id),
     db.prepare('DELETE FROM articles WHERE id = ?').bind(id),
+    collectSources(db),
   ]);
 }
 
@@ -213,6 +278,10 @@ export async function insertSamples(db) {
         .bind(a.id, a.title, a.pen_name, await sampleSignature(a.pen_name), a.body, a.summary, JSON.stringify(a.tags), a.created_at),
     );
   }
+  for (const [articleId, refs] of Object.entries(SAMPLE_REFERENCES)) {
+    const parsed = refs.map((r) => ({ ...r, ...(({ value, kind }) => ({ url: value, kind }))(normaliseSourceUrl(r.url)) }));
+    stmts.push(...citationStatements(db, articleId, parsed));
+  }
   for (const [source, target, note] of SAMPLE_FLOWS) {
     stmts.push(
       db
@@ -227,10 +296,12 @@ export async function insertSamples(db) {
 export const CLEAR_SAMPLES_SQL = [
   'DELETE FROM flows WHERE source_id IN (SELECT id FROM articles WHERE sample = 1) OR target_id IN (SELECT id FROM articles WHERE sample = 1)',
   'DELETE FROM revisions WHERE article_id IN (SELECT id FROM articles WHERE sample = 1)',
+  'DELETE FROM citations WHERE article_id IN (SELECT id FROM articles WHERE sample = 1)',
   'DELETE FROM articles WHERE sample = 1',
+  'DELETE FROM sources WHERE NOT EXISTS (SELECT 1 FROM citations c WHERE c.source_id = sources.id)',
 ];
 
 export async function clearSamples(db) {
   const results = await db.batch(CLEAR_SAMPLES_SQL.map((sql) => db.prepare(sql)));
-  return results[2].meta.changes;
+  return results[3].meta.changes;
 }
