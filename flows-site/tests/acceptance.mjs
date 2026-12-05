@@ -120,20 +120,44 @@ try {
   // ---------------------------------------------------------------- 2. lineage with a cycle
   await map.locator('.node[data-id="sample0003"] .node-dot').click();
   await map.waitForSelector('.reader-title');
-  const directPrior = await map.locator('.flows-up > .flow-items:not(.flow-more) .flow-link').allTextContents();
-  const directOnward = await map.locator('.flows-down > .flow-items:not(.flow-more) .flow-link').allTextContents();
-  check('Prior flows: direct parents listed with notes', JSON.stringify(directPrior) === JSON.stringify(['Follow the actors']) && (await map.locator('.flows-up .note').first().textContent()).includes('traced network'), directPrior.join(' | '));
-  check('Onward flows: direct children listed', JSON.stringify([...directOnward].sort()) === JSON.stringify(['A small grammar of arrows', 'Notes that talk to each other']), directOnward.join(' | '));
-  await map.locator('.flows-up .lineage-toggle').click();
-  await map.locator('.flows-down .lineage-toggle').click();
+  await map.waitForSelector('.flow-pop');
+  // Prior and onward flows are pop-ups on the map now, not lists in the article.
+  const directPrior = await map.locator('.flow-pop-up .fp-title').allTextContents();
+  const directOnward = await map.locator('.flow-pop-down .fp-title').allTextContents();
+  check('Prior flows: direct parents as pop-ups on the map, with their notes', JSON.stringify(directPrior) === JSON.stringify(['Follow the actors']) && (await map.locator('.flow-pop-up .fp-note').first().textContent()).includes('traced network'), directPrior.join(' | '));
+  check('Onward flows: direct children as pop-ups on the map', JSON.stringify([...directOnward].sort()) === JSON.stringify(['A small grammar of arrows', 'Notes that talk to each other']), directOnward.join(' | '));
+  check('The flows are no longer listed in the article', (await map.locator('#drawer-body .flows, #drawer-body .lineage').count()) === 0);
   const upIds = await map.evaluate(() => [...document.querySelectorAll('.node.is-up')].map((n) => n.dataset.id).sort());
   const downIds = await map.evaluate(() => [...document.querySelectorAll('.node.is-down')].map((n) => n.dataset.id).sort());
   check('Map: ancestors highlighted (transitive, through the cycle)', JSON.stringify(upIds) === JSON.stringify(bfs('sample0003', 'up')), upIds.join(','));
   check('Map: descendants highlighted (transitive, through the cycle)', JSON.stringify(downIds) === JSON.stringify(bfs('sample0003', 'down')), downIds.join(','));
-  const fullPrior = await map.locator('.flows-up .flow-link').count();
-  const fullOnward = await map.locator('.flows-down .flow-link').count();
-  check('Full lineage lists every ancestor and descendant once', fullPrior === bfs('sample0003', 'up').length && fullOnward === bfs('sample0003', 'down').length, `${fullPrior} prior, ${fullOnward} onward`);
-  check('Loop is detected and noted', await map.locator('.loop-note').isVisible());
+  const summaryText = await map.locator('.flow-pop-summary').textContent();
+  const furtherUp = bfs('sample0003', 'up').length - 1;
+  const furtherDown = bfs('sample0003', 'down').length - 2;
+  check('The pop-ups count the further lineage up- and downstream', summaryText.includes(`+${furtherUp} further upstream`) && summaryText.includes(`+${furtherDown} further downstream`), summaryText);
+  check('Loop is detected and noted', summaryText.includes('loop'));
+  // Each pop-up's arrow points (roughly) at the piece it names, once the camera has settled.
+  check('Pop-ups appear in place, never in a corner first', await map.evaluate(() => [...document.querySelectorAll('.flow-pop')].every((p) => { const r = p.getBoundingClientRect(); return getComputedStyle(p).visibility === 'hidden' || r.left > 2 || r.top > 2; })));
+  await map.waitForTimeout(1200);
+  const aim = await map.evaluate(() =>
+    [...document.querySelectorAll('.flow-pop')].map((pop) => {
+      const node = document.querySelector(`.node[data-id="${pop.dataset.id}"] .node-dot`).getBoundingClientRect();
+      const box = pop.getBoundingClientRect();
+      const want = Math.atan2(node.y + node.height / 2 - (box.y + box.height / 2), node.x + node.width / 2 - (box.x + box.width / 2));
+      const m = new DOMMatrix(getComputedStyle(pop.querySelector('.fp-arrow')).transform);
+      const got = Math.atan2(m.b, m.a);
+      return Math.abs(Math.atan2(Math.sin(want - got), Math.cos(want - got)));
+    }),
+  );
+  check('Each pop-up points towards its piece', aim.length === 3 && aim.every((d) => d < 0.2), aim.map((d) => d.toFixed(2)).join(','));
+  const popupsClear = await map.evaluate(() => {
+    const boxes = [...document.querySelectorAll('.flow-pop')].map((p) => p.getBoundingClientRect());
+    const drawer = document.querySelector('#drawer').getBoundingClientRect();
+    return boxes.every((a, i) => a.right <= drawer.left && boxes.every((b, j) => i === j || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top));
+  });
+  check('Pop-ups stay on the map, clear of each other and of the article', popupsClear);
+  const split = await map.evaluate(() => document.querySelector('#drawer').getBoundingClientRect().width / innerWidth);
+  check('An open piece takes two thirds of the width; the map keeps a third', Math.abs(split - 2 / 3) < 0.01, split.toFixed(3));
   const faded = await map.locator('.node.is-faded').count();
   check('Unrelated articles fade', faded === 12 - 1 - new Set([...upIds, ...downIds]).size, `${faded} faded`);
   check('Article has its own URL', map.url().endsWith('/a/sample0003'));
@@ -310,9 +334,9 @@ try {
     flag: window.__xss,
     title: document.querySelector('.reader-title').textContent,
     pen: document.querySelector('.byline .pen').textContent,
-    dangerous: document.querySelectorAll('#drawer img, #drawer script, #drawer iframe, #drawer svg, #drawer [onerror], #drawer [onclick], #drawer [style], .tooltip img, .search-results img, .map img, .map script').length,
+    dangerous: document.querySelectorAll('#drawer-body img, #drawer-body script, #drawer-body iframe, #drawer-body svg, #drawer [onerror], #drawer [onclick], #drawer-body [style], .tooltip img, .search-results img, .map img, .map script, .flow-popups img, .flow-popups script').length,
     hrefs: [...document.querySelectorAll('.prose a[href]')].map((a) => [a.getAttribute('href'), a.getAttribute('rel')]),
-    note: document.querySelector('.flows-up .note')?.textContent,
+    note: document.querySelector('.flow-pop-up .fp-note')?.textContent,
     label: document.querySelector(`.node[data-id] .node-label`) && [...document.querySelectorAll('.node-label')].some((l) => l.textContent.startsWith('<img')),
   }));
   check('XSS in title, pen name, summary, body, notes renders as inert text', xss.flag === undefined && xss.dangerous === 0 && xss.title === evil.title && xss.pen === evil.pen_name && xss.note === evil.builds_on[0].note && xss.label, `flag=${xss.flag} dangerous=${xss.dangerous}`);
@@ -700,6 +724,161 @@ try {
   check('Reduced motion: animals, water and travellers keep still', pPhone.grazing === 'none' && pPhone.ripples === 'none' && pPhone.travellers === 'none', JSON.stringify(pPhone));
   await pn.screenshot({ path: join(SHOTS, '14-plateau-phone-night.png') });
   await pnight.close();
+
+  // ---------------------------------------------------------------- 14. the shepherd and the herd
+  const sctx = await freshContext({ viewport: { width: 1280, height: 800 } });
+  await sctx.route(/^https:\/\/(en\.wikipedia\.org|arxiv\.org|doi\.org|www\.theatlantic\.com|example\.org)\//, (route) =>
+    route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>stub</title>stub' }),
+  );
+  const sp = await sctx.newPage();
+  watch(sp, 'shepherd');
+  const scrollTo = (share) =>
+    sp.evaluate((share) => {
+      const b = document.querySelector('#drawer-body');
+      b.scrollTop = (b.scrollHeight - b.clientHeight) * share;
+    }, share);
+  const shepherdAt = () => sp.evaluate(() => window.__flows.map.shepherd.position);
+  const plateauOf = (id) => sp.evaluate((id) => window.__flows.map.landscape().plateaus.find((p) => p.id === id), id);
+  const herdCount = async () => Number(await sp.locator('#herd-count').textContent());
+  await sp.goto(BASE + '/a/sample0003');
+  await sp.waitForSelector('.reader-title');
+  await sp.waitForFunction(() => window.__flows.map.shepherd.placed);
+  await sp.waitForTimeout(600);
+  const home = await plateauOf('sample0003');
+  const s0 = await shepherdAt();
+  check('Opening a piece puts the reader’s shepherd on its plateau', Math.hypot(s0.x - home.x, s0.y - home.y) < home.R && (await herdCount()) === 0);
+  await scrollTo(1);
+  await sp.waitForFunction(() => document.querySelector('#herd-count').textContent === '1');
+  check('Reading to the end adds an animal to the herd', (await sp.locator('.notice').textContent()).includes('joins your herd') && (await sp.locator('.shepherd-herd .follower').count()) === 1);
+
+  // Next piece: an onward flow, chosen from its pop-up. Scrolling walks the shepherd there.
+  await sp.locator('.flow-pop-down', { hasText: 'Notes that talk' }).click();
+  await sp.waitForFunction(() => document.querySelector('.reader-title')?.textContent === 'Notes that talk to each other');
+  await sp.waitForTimeout(400);
+  const target = await plateauOf('sample0006');
+  const trail = await sp.evaluate(() => window.__flows.map.landscape().trails.find((t) => t.key === 'sample0003>sample0006').points);
+  const start = await shepherdAt();
+  await scrollTo(0.5);
+  await sp.waitForTimeout(500);
+  const mid = await shepherdAt();
+  const nearTrail = Math.min(...trail.map((q) => Math.hypot(q.x - mid.x, q.y - mid.y)));
+  check(
+    'Halfway through the piece, the shepherd is out on the footpath between the plateaus',
+    nearTrail < 6 && Math.hypot(mid.x - start.x, mid.y - start.y) > 15 && Math.hypot(mid.x - target.x, mid.y - target.y) > target.R * 0.6,
+    `${nearTrail.toFixed(1)} from the path`,
+  );
+  await scrollTo(0.1);
+  await sp.waitForTimeout(400);
+  const back = await shepherdAt();
+  check('Scrolling back up walks the shepherd back', Math.hypot(back.x - start.x, back.y - start.y) < Math.hypot(mid.x - start.x, mid.y - start.y));
+  await scrollTo(1);
+  await sp.waitForFunction(() => document.querySelector('#herd-count').textContent === '2');
+  const arrived = await shepherdAt();
+  check('At the end of the piece the shepherd reaches its plateau, and a second animal joins', Math.hypot(arrived.x - target.x, arrived.y - target.y) < target.R);
+  await sp.waitForTimeout(1200);
+  const herdNear = await sp.evaluate(() => {
+    const p = window.__flows.map.shepherd.position;
+    return [...document.querySelectorAll('.shepherd-herd .follower')].map((f) => {
+      const m = new DOMMatrix(getComputedStyle(f).transform);
+      return Math.hypot(m.e - p.x, m.f - p.y);
+    });
+  });
+  check('The herd follows the shepherd', herdNear.length === 2 && herdNear.every((d) => d < 30), herdNear.map((d) => d.toFixed(0)).join(','));
+  check('The map keeps the shepherd in view while they walk', await sp.evaluate(() => {
+    const r = document.querySelector('.shepherd').getBoundingClientRect();
+    return r.right > 0 && r.left < document.querySelector('#drawer').getBoundingClientRect().left && r.top > 0 && r.bottom < innerHeight;
+  }));
+  await sp.screenshot({ path: join(SHOTS, '15-shepherd.png') });
+
+  // A reference: the shepherd heads straight for its village.
+  const cite = sp.locator('.prose .cite a').first();
+  const citeSource = await cite.getAttribute('data-source');
+  const [refTab] = await Promise.all([sctx.waitForEvent('page'), cite.click()]);
+  await refTab.close();
+  const reached = await sp
+    .waitForFunction(
+      (id) => {
+        const v = document.querySelector(`.ref[data-ref="${id}"]`);
+        const p = window.__flows.map.shepherd.position;
+        if (!v || !p) return false;
+        const t = v.transform.baseVal.consolidate().matrix;
+        return Math.hypot(t.e - p.x, t.f - p.y) < 6;
+      },
+      citeSource,
+      { timeout: 5000 },
+    )
+    .then(() => true, () => false);
+  check('Opening a reference sends the shepherd to its village', reached);
+
+  // Kept in the browser: after a reload the herd and the shepherd's place are still there.
+  await sp.goto(BASE + '/');
+  await sp.waitForFunction(() => window.__flows.map.shepherd.placed);
+  const remembered = await sp.evaluate((id) => {
+    const t = document.querySelector(`.ref[data-ref="${id}"]`).transform.baseVal.consolidate().matrix;
+    const p = window.__flows.map.shepherd.position;
+    return { d: Math.hypot(t.e - p.x, t.f - p.y), herd: document.querySelector('#herd-count').textContent };
+  }, citeSource);
+  check('The herd and the shepherd’s place are remembered in this browser', remembered.herd === '2' && remembered.d < 6, JSON.stringify(remembered));
+
+  // Linking with a passphrase: the herd follows the reader to another device.
+  const HERD_PASS = 'a herd passphrase that is long enough';
+  await sp.click('#herd-button');
+  await sp.fill('#herd-pass', HERD_PASS);
+  await sp.locator('.herd-link button[type=submit]').click();
+  await sp.waitForSelector('.herd-linked');
+  check('A reader can link their herd with a passphrase', await sp.locator('#herd-button.is-linked').count() === 1);
+  const other = await freshContext({ viewport: { width: 1280, height: 800 } });
+  const op = await other.newPage();
+  watch(op, 'other-device');
+  await op.goto(BASE + '/');
+  await op.waitForSelector('.plateau');
+  check('A new device starts with no herd', (await op.locator('#herd-count').textContent()) === '0');
+  await op.click('#herd-button');
+  await op.fill('#herd-pass', HERD_PASS);
+  await op.locator('.herd-link button[type=submit]').click();
+  await op.waitForFunction(() => document.querySelector('#herd-count').textContent === '2');
+  await op.waitForFunction(() => window.__flows.map.shepherd.placed);
+  check('Linking the same passphrase on another device brings the herd and the shepherd over', (await op.locator('.shepherd-herd .follower').count()) === 2);
+  const wrong = await freshContext({ viewport: { width: 1280, height: 800 } });
+  const wp = await wrong.newPage();
+  await wp.goto(BASE + '/');
+  await wp.waitForSelector('.plateau');
+  await wp.click('#herd-button');
+  await wp.fill('#herd-pass', 'a different passphrase entirely');
+  await wp.locator('.herd-link button[type=submit]').click();
+  await wp.waitForSelector('.herd-linked');
+  check('A different passphrase gets a herd of its own', (await wp.locator('#herd-count').textContent()) === '0');
+  await wrong.close();
+  // Deleting it from the site: a fresh link with the same passphrase then starts from nothing.
+  op.on('dialog', (d) => d.accept());
+  await op.locator('.herd-panel button', { hasText: 'Delete it from the site' }).click();
+  await op.waitForSelector('#herd-button:not(.is-linked)');
+  const gone = await json('/api/herd', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ key: await op.evaluate(async (p) => (await import('/js/tripcode.js')).computeHerdKey('thought-flows:v1', p), HERD_PASS), read: [] }),
+  });
+  check('A reader can delete their herd from the site', gone.status === 200 && gone.body.read.length === 0, JSON.stringify(gone.body));
+  await op.locator('.herd-panel button', { hasText: 'Start a new herd' }).click();
+  await op.waitForFunction(() => document.querySelector('#herd-count').textContent === '0');
+  check('“Start a new herd” clears the herd in this browser', (await op.locator('.shepherd-herd .follower').count()) === 0);
+  await other.close();
+
+  // The network view: no shepherd, but reading still earns animals, and the pop-ups surround the piece.
+  if (await sp.locator('#herd-panel').isHidden()) await sp.click('#herd-button');
+  await sp.locator('.herd-panel button', { hasText: 'Unlink this device' }).click();
+  await sp.keyboard.press('Escape');
+  await sp.click('#layer-network');
+  await sp.goto(BASE + '/a/sample0001');
+  await sp.waitForSelector('.flow-pop');
+  check('In the network view the shepherd stays off the map', await sp.locator('.shepherd-layer').isHidden());
+  await sp.evaluate(() => {
+    const b = document.querySelector('#drawer-body');
+    b.scrollTop = b.scrollHeight;
+  });
+  await sp.waitForFunction(() => document.querySelector('#herd-count').textContent === '3');
+  check('Reading to the end in the network view still adds an animal', true);
+  await sctx.close();
 
   // ---------------------------------------------------------------- 10. rate limit (not stored in D1)
   let limited = false;

@@ -26,6 +26,9 @@
       <p>Thought Flows is a map of writing. Every piece is a circle; every arrow is an idea carried from one piece into the next. If piece B builds on piece A, an arrow runs from A to B.</p>
       <p>Select a piece to read it. Its <strong>prior flows</strong> (everything upstream, the ideas that set it up) light up in blue; its <strong>onward flows</strong> (everything downstream, where those ideas went next) in orange. The map arranges itself: pieces that are linked, or share neighbours and tags, drift together, so the layout is itself a rough map of the conversation.</p>
 
+      <h2>Your shepherd</h2>
+      <p>On the plateau map you are a shepherd. When you open a piece, your shepherd sets off along the footpaths towards its plateau, getting as far as you have got through the text. Read it to the end and an animal from there (a sheep, a cow or a goat) joins your herd. Open a reference and your shepherd heads to its village. The pop-ups on the map point the way to where the piece’s ideas came from and where they went next.</p>
+
       <h2>Writing here</h2>
       <p>Anyone can submit a piece. There are no accounts and no email addresses. Pick a pen name for each piece: a real name, a pseudonym, or “Anonymous”. New pieces wait for the site owner’s approval before they appear.</p>
       <p>You can optionally <strong>sign</strong> a piece with a passphrase. Your browser turns your pen name and passphrase into a hash and sends only that, never the passphrase. The site turns the hash into a short mark such as <span class="mark">◆K3F9QX2A</span> using a secret key, so marks can’t be copied or worked out by anyone else. Use the same pen name and passphrase again and you get the same mark, so readers can see which pieces share an author without learning who you are.</p>
@@ -37,6 +40,7 @@
         <li>What you submit: the title, pen name, summary, tags, the body or a link to it, and which pieces it connects to (with your notes).</li>
         <li>The <strong>date</strong> it was submitted (the day only, no time).</li>
         <li>If you signed it: the public mark, plus a keyed hash that lets the right passphrase edit it. Your passphrase is never sent or stored.</li>
+        <li>Only if you <strong>link your herd</strong> so it follows you to other devices: the list of pieces you have read to the end and where your shepherd stands, filed under a key your browser makes from your passphrase (never the passphrase itself), with the date of the last change. You can unlink or delete it from the herd panel at any time. Anyone who guessed your passphrase could see the list, so use a long one.</li>
       </ul>
 
       <h2>What it does not collect</h2>
@@ -52,7 +56,7 @@
         <li><strong>The host.</strong> The site runs on Cloudflare. Like any web host, Cloudflare can see connection metadata (your IP address, the time and which pages you request) whatever this site does. That is outside the site’s control.</li>
         <li><strong>The spam check.</strong> The submit form (and only the form) loads Cloudflare Turnstile from <span class="mark">challenges.cloudflare.com</span>, which sees your IP address and browser while it checks you are not a bot. Readers who never open the form never load it.</li>
         <li><strong>Rate limiting.</strong> To slow down spam, submissions are counted per connection for an hour. The counter is keyed by a hash of your IP address that changes every day, is held only in temporary memory (or Cloudflare’s short-lived key-value store), and is never written to the database.</li>
-        <li><strong>Your browser.</strong> Your light/dark choice is kept in this browser. An unsent draft is kept only until you close the tab. Nothing is sent anywhere until you press Submit.</li>
+        <li><strong>Your browser.</strong> Your light/dark and map choices are kept in this browser, and so is your herd: in effect a list of the pieces you have read, visible to anyone using the same browser. “Start a new herd” in the herd panel clears it. An unsent draft is kept only until you close the tab. Nothing is sent anywhere unless you submit a piece or link your herd.</li>
       </ul>
       <p>If you need strong anonymity (if being identified could put you at risk), use <a href="https://www.torproject.org/" rel="noopener nofollow" referrerpolicy="no-referrer">Tor Browser</a>. This site works fully in Tor Browser at the “Safer” security level; it doesn’t depend on WebGL or other features Tor restricts. Think too about what your writing itself reveals.</p>
 

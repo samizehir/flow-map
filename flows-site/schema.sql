@@ -63,6 +63,13 @@ CREATE TABLE IF NOT EXISTS citations (
 
 CREATE INDEX IF NOT EXISTS citations_source ON citations (source_id);
 
+CREATE TABLE IF NOT EXISTS herds (
+  id         TEXT PRIMARY KEY,
+  read       TEXT NOT NULL DEFAULT '[]',        -- JSON list of article ids, in the order they were read
+  at         TEXT,                              -- JSON { kind: 'article' | 'village', id }: where the shepherd stands
+  updated_at TEXT NOT NULL                      -- YYYY-MM-DD
+);
+
 CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL

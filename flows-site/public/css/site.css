@@ -980,6 +980,7 @@ select {
   display: flex;
   gap: 10px;
   align-items: center;
+  width: max-content;
   max-width: calc(100vw - 2 * var(--gutter));
   padding: 10px 14px;
   background: var(--ink);
@@ -1885,7 +1886,10 @@ select {
   }
   .search-wrap {
     order: 5;
-    flex: 1 1 calc(100% - 100px);
+    flex: 1 1 calc(100% - 180px);
+  }
+  .herd-button {
+    order: 7;
   }
   #filter-button {
     order: 6;
@@ -2863,4 +2867,382 @@ select {
   fill: var(--pl-roof-0);
   stroke: var(--pl-rock-line);
   stroke-width: 0.6;
+}
+
+/* ---------- reading: the wide panel, the flow pop-ups, the shepherd ---------- */
+
+/* An open piece takes two thirds of the width; the map keeps the left third. */
+@media (min-width: 760px) {
+  .drawer[data-kind='reader'] {
+    width: calc(100vw * 2 / 3);
+  }
+  /* Notices sit over the article, clear of the map's switch and zoom. */
+  body.drawer-open:has(.drawer[data-kind='reader']) .notice {
+    left: calc(100vw * 2 / 3);
+    max-width: calc(100vw * 2 / 3 - 2 * var(--gutter));
+  }
+  .drawer[data-kind='reader'] .drawer-body {
+    padding-left: clamp(24px, 6vw, 96px);
+    padding-right: clamp(24px, 6vw, 96px);
+  }
+  .drawer-open .legend {
+    display: none;
+  }
+}
+
+/* Prior and onward flows, as pop-ups on the map pointing towards their pieces. */
+.flow-popups {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+.flow-pop,
+.flow-pop-summary {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+}
+.flow-popups.unplaced > *,
+.flow-popups.unplaced .fp-arrow {
+  visibility: hidden;
+  transition: none;
+}
+.flow-pop {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  width: max-content;
+  max-width: min(220px, 70vw);
+  min-height: 40px;
+  padding: 6px 10px 7px 8px;
+  border: 1px solid var(--ink);
+  border-left-width: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  text-align: left;
+  box-shadow: var(--lift);
+  cursor: pointer;
+  transition: transform 0.25s ease;
+}
+.flow-pop-up {
+  border-left-color: var(--up);
+}
+.flow-pop-down {
+  border-left-color: var(--down);
+}
+.flow-pop:hover,
+.flow-pop:focus-visible {
+  background: color-mix(in srgb, var(--accent) 30%, var(--panel));
+}
+.fp-arrow {
+  flex: none;
+  margin-top: 2px;
+  font: 600 15px/1 var(--sans);
+  transition: transform 0.25s ease;
+}
+.flow-pop-up .fp-arrow {
+  color: var(--up);
+}
+.flow-pop-down .fp-arrow {
+  color: var(--down);
+}
+.fp-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.fp-kind {
+  font: 500 10.5px var(--mono);
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+.fp-title {
+  font: 600 14px/1.25 var(--serif);
+}
+.fp-note {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font: italic 12.5px/1.3 var(--serif);
+  color: var(--ink-2);
+}
+.flow-pop-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 3px 8px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid var(--rule-strong);
+  font: 11px var(--mono);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.fps-up {
+  color: var(--up);
+}
+.fps-down {
+  color: var(--down);
+}
+@media (pointer: coarse) {
+  .flow-pop {
+    min-height: 44px;
+  }
+}
+@media (max-width: 759px) {
+  .flow-pop {
+    max-width: 170px;
+  }
+  .fp-note {
+    -webkit-line-clamp: 1;
+  }
+}
+
+/* The shepherd and their herd, on the plateau layer only. */
+.map.layer-network .shepherd-layer {
+  display: none;
+}
+.shepherd-layer {
+  pointer-events: none;
+}
+.shepherd,
+.follower {
+  transition: transform 0.18s linear;
+}
+.follower {
+  transition-duration: 0.5s;
+}
+.sh-shadow {
+  fill: rgba(0, 0, 0, 0.22);
+}
+.sh-legs {
+  stroke: var(--pl-face);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+.sh-cloak {
+  fill: var(--pl-roof-2);
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+}
+.sh-belt {
+  fill: none;
+  stroke: var(--pl-cliff-line);
+  stroke-width: 0.8;
+}
+.sh-face {
+  fill: #f1c9a5;
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.5;
+}
+.sh-hat {
+  fill: var(--pl-cliff);
+  stroke: var(--pl-cliff-line);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+.sh-crook {
+  fill: none;
+  stroke: var(--pl-roof-1);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+.sh-arm {
+  stroke: var(--pl-roof-2);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+.shepherd.walking .shepherd-body {
+  animation: step 0.5s ease-in-out infinite;
+}
+@keyframes step {
+  50% {
+    transform: translateY(-0.9px);
+  }
+}
+.shepherd-herd.walking .follower .head {
+  animation: none;
+}
+.herd-count {
+  font: 600 6px var(--mono);
+  fill: var(--pl-face);
+  paint-order: stroke;
+  stroke: var(--pl-banner);
+  stroke-width: 1.5px;
+}
+.goat-coat {
+  fill: #d8cbb4;
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.35;
+}
+.goat-face {
+  fill: #b9a888;
+}
+.goat-horns,
+.goat-beard,
+.goat-tail {
+  fill: none;
+  stroke: var(--pl-face);
+  stroke-width: 0.45;
+  stroke-linecap: round;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shepherd,
+  .follower,
+  .flow-pop,
+  .fp-arrow {
+    transition: none;
+  }
+  .shepherd.walking .shepherd-body {
+    animation: none;
+  }
+}
+
+/* The herd button and panel. */
+.herd-button {
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.herd-button.is-linked::after {
+  content: '⇄';
+  font-size: 11px;
+  opacity: 0.7;
+}
+.herd-panel {
+  left: auto;
+  right: var(--gutter);
+  width: min(380px, calc(100vw - 2 * var(--gutter)));
+}
+.herd-panel h2 {
+  margin: 2px 0 6px;
+  font: 600 19px var(--serif);
+}
+.herd-lede {
+  margin: 0 0 6px;
+}
+.herd-panel .hint {
+  margin: 0 0 10px;
+}
+.herd-link {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--rule-strong);
+}
+.herd-link label {
+  font: 600 15px var(--serif);
+}
+.herd-row {
+  display: flex;
+  gap: 6px;
+}
+.herd-row input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 6px 10px;
+  border: 1px solid var(--rule-strong);
+  border-bottom-color: var(--ink);
+  background: var(--paper);
+  font: 16px var(--serif);
+}
+.herd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.herd-reset {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--rule-strong);
+  font: 12.5px var(--mono);
+}
+.herd-linked {
+  padding: 6px 8px;
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  font-size: 14.5px;
+}
+
+/* Compact pop-ups in a narrow strip of map. */
+.flow-popups.compact .flow-pop {
+  max-width: 150px;
+  min-height: 34px;
+  padding: 4px 8px 5px 6px;
+}
+.flow-popups.compact .fp-note {
+  display: none;
+}
+.flow-popups.compact .fp-title {
+  font-size: 13px;
+}
+
+/* The article sits in the middle of the wide panel. */
+@media (min-width: 760px) {
+  .drawer[data-kind='reader'] .drawer-body > * {
+    max-width: 760px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+/* The herd count in the reading panel's header (the top bar is under the panel while reading). */
+.herd-mini {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  min-height: var(--tap);
+  margin-right: auto;
+  padding: 0 10px;
+  border: 1px solid var(--rule-strong);
+  background: none;
+  color: var(--ink-2);
+  font: 500 12.5px var(--mono);
+  cursor: pointer;
+}
+.drawer[data-kind='reader'] .herd-mini {
+  display: inline-flex;
+}
+.herd-mini:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.drawer-open .herd-panel {
+  z-index: 40;
+}
+@media (max-width: 759px) {
+  .drawer[data-kind='reader'] .herd-mini {
+    order: -1;
+    margin-right: 0;
+  }
+}
+
+.animal .collar {
+  fill: var(--accent);
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.3;
+}
+
+/* Messages never block the map underneath them (only their own buttons take clicks). */
+.notice {
+  pointer-events: none;
+}
+.notice button,
+.notice a {
+  pointer-events: auto;
+}
+
+@media (max-width: 759px) {
+  /* While reading on a phone, leave a little more of the map showing above the sheet. */
+  .drawer[data-kind='reader']:not(.expanded) {
+    height: 55dvh;
+  }
+  .flow-popups.compact .flow-pop {
+    max-width: 132px;
+  }
 }

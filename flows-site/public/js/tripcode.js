@@ -31,3 +31,14 @@ export function passphraseAdvice(passphrase) {
   if (p.length < 20) return 'Okay. Longer is safer.';
   return 'Good length.';
 }
+
+/**
+ * The key a reader's herd is kept under on the site, when they link it:
+ * SHA-256(SITE_SALT + "herd:" + passphrase). Different from the signature key,
+ * so the same passphrase used for both can't link the two.
+ */
+export async function computeHerdKey(salt, passphrase) {
+  const pass = String(passphrase || '').normalize('NFC').trim();
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}herd:${pass}`)));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+}

@@ -6,11 +6,12 @@ import { renderMarkdown } from './markdown.js';
 import { describeSource } from './sources.js';
 
 /**
- * Renders `article` (from the graph) into `root`. `hl` is the highlight from
- * graph.highlightFor(). Callbacks: onSelect(id), onTag(tag), onAuthor(article),
- * onEdit(article), onSourceHover(sourceId | null).
+ * Renders `article` (from the graph) into `root`. Its prior and onward flows are
+ * not listed here: they appear as pop-ups on the map. Callbacks: onTag(tag),
+ * onAuthor(article), onEdit(article), onSourceHover(sourceId | null),
+ * onSourceOpen(sourceId) when a reference is opened, onLoaded() once the body is in.
  */
-export function renderReader(root, { article, index, hl, onSelect, onTag, onAuthor, onEdit, onSourceHover = () => {} }) {
+export function renderReader(root, { article, index, onTag, onAuthor, onEdit, onSourceHover = () => {}, onSourceOpen = () => {}, onLoaded = () => {} }) {
   clear(root);
   const heading = h('h1', { class: 'reader-title', tabindex: '-1', text: article.title });
 
@@ -52,14 +53,7 @@ export function renderReader(root, { article, index, hl, onSelect, onTag, onAuth
       meta,
       tags,
     ),
-    h(
-      'section',
-      { class: 'lineage', 'aria-label': 'How this piece connects' },
-      flowList({ kind: 'up', title: 'prior flows', arrow: '←', empty: 'Nothing upstream: this is where these ideas start on the map.', direct: index.parents.get(article.id), all: hl.upDistance, index, onSelect }),
-      flowList({ kind: 'down', title: 'onward flows', arrow: '→', empty: 'Nothing downstream yet.', direct: index.children.get(article.id), all: hl.downDistance, index, onSelect }),
-      hl.loops ? h('p', { class: 'loop-note', text: '↻ This piece sits in a loop: ideas that flow out of it come back to it.' }) : null,
-      referenceJump(index.citations.get(article.id)?.length || 0, prose),
-    ),
+    referenceJump(index.citations.get(article.id)?.length || 0, prose),
     prose,
     h(
       'footer',
@@ -71,7 +65,12 @@ export function renderReader(root, { article, index, hl, onSelect, onTag, onAuth
     ),
   );
 
-  loadBody(prose, article, onSourceHover);
+  // Opening a reference (a [n] in the text or the list at the end) sends the shepherd to its village.
+  prose.addEventListener('click', (e) => {
+    const link = e.target.closest?.('a[data-source]');
+    if (link) onSourceOpen(link.dataset.source);
+  });
+  loadBody(prose, article, onSourceHover).then(onLoaded);
   return heading;
 }
 
@@ -123,46 +122,6 @@ function referenceList(refs) {
       ),
     ),
   );
-}
-
-function flowList({ kind, title, arrow, empty, direct, all, index, onSelect }) {
-  const section = h('div', { class: `flows flows-${kind}` });
-  const count = direct.length;
-  section.append(h('h2', {}, h('span', { class: 'flow-arrow', 'aria-hidden': 'true', text: arrow }), title, h('span', { class: 'count', text: count ? String(count) : '' })));
-  if (!count) {
-    section.append(h('p', { class: 'empty', text: empty }));
-    return section;
-  }
-  const item = (id, note, steps) => {
-    const a = index.byId.get(id);
-    return h(
-      'li',
-      {},
-      h('button', { type: 'button', class: 'flow-link', onclick: () => onSelect(id), text: a.title }),
-      steps > 1 ? h('span', { class: 'steps', text: ` ${steps} steps` }) : null,
-      note ? h('span', { class: 'note', text: note }) : null,
-    );
-  };
-  section.append(h('ol', { class: 'flow-items' }, direct.map((f) => item(f.id, f.note, 1))));
-
-  const indirect = [...all].filter(([, steps]) => steps > 1).sort((a, b) => a[1] - b[1] || index.byId.get(a[0]).title.localeCompare(index.byId.get(b[0]).title));
-  if (indirect.length) {
-    const more = h('ol', { class: 'flow-items flow-more', hidden: true }, indirect.map(([id, steps]) => item(id, null, steps)));
-    const label = () => (more.hidden ? `Show full lineage (${indirect.length} more)` : 'Hide full lineage');
-    const toggle = h('button', {
-      type: 'button',
-      class: 'link-button lineage-toggle',
-      'aria-expanded': 'false',
-      text: label(),
-      onclick: () => {
-        more.hidden = !more.hidden;
-        toggle.setAttribute('aria-expanded', String(!more.hidden));
-        toggle.textContent = label();
-      },
-    });
-    section.append(toggle, more);
-  }
-  return section;
 }
 
 async function loadBody(prose, article, onSourceHover) {

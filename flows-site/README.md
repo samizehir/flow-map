@@ -10,6 +10,8 @@ upstream lights up blue, everything downstream orange, and the rest fades.
 - **Authors can edit or withdraw** their own pieces with that passphrase. Edits are approved before they go live.
 - **Full text, a link out, or both.** A piece can live here, or be a summary pointing to Substack or a blog.
 - **Two ways to see the same map.** The **Plateau** layer (what newcomers see) draws it as a landscape: every piece a green plateau with grazing animals, every flow a footpath along the valleys, every reference a village, rivers down the long valleys and mountains filling the gaps. The **Network** layer draws the same pieces and flows as circles and arrows. A switch in the corner flips between them; each visitor's choice is remembered in their browser.
+- **You are the shepherd.** On the plateau map each reader is a shepherd who walks the footpaths towards the piece they are reading, as far as they have scrolled through it. Every piece read to the end adds a sheep, cow or goat to their herd. The herd is kept in the browser and, if the reader links it with a passphrase, follows them to other devices.
+- **Reading beside the map.** A piece opens across two thirds of the screen; the third left over keeps the map, following the shepherd. Where the piece's ideas came from and where they went next appear as pop-ups on the map, each pointing the way.
 - **References as a quiet sub-layer.** The sources a piece cites (web pages, PDFs, DOIs) appear as small marks beside it, with dotted ties. Hover one to see it and open it; `[1]`-style citations in the text link straight to them. A source cited by several pieces is one shared mark between them.
 - **The map arranges itself.** Linked pieces, and pieces that share neighbours and tags, drift together. The layout is the same on every visit and only changes when content does.
 - **Private by design.** No IP addresses, user agents, cookies, analytics or third-party fonts. It works in Tor Browser.
@@ -111,7 +113,9 @@ go live at once and the map flies to them.
 
 | Who | Where | What |
 |---|---|---|
-| Readers | `/` | Pan (drag), zoom (wheel, pinch, + / −), fit to screen, search (press `/`), filter by tag or author, click a circle to read. |
+| Readers | `/` | Pan (drag), zoom (wheel, pinch, + / −), fit to screen, search (press `/`), filter by tag or author, click a plateau (or circle) to read. The piece opens on the right two thirds of the screen (a sheet from the bottom on phones). |
+| Readers | pop-ups on the map | The pieces this one builds on (blue edge) and the pieces that build on it (orange edge), each with its "how" note and an arrow pointing to it; click one to read it. A line below counts the pieces further up- and downstream and notes loops. |
+| Readers | **Herd** button (top bar) | How many animals the reader has. The panel links the herd with a passphrase (12+ characters) so it follows them to other devices, unlinks this device, deletes the copy on the site, or starts a new herd. |
 | Readers | `/a/<id>` | A link to one piece; the map opens with it selected. **Copy link** in the reader gives you this. |
 | Writers | `/submit` | Title, pen name, optional passphrase, summary, tags, "builds on" / "feeds into" links with optional "how" notes, references (title + https:// address or DOI + optional note), Markdown body with preview, or a link to where the piece lives. |
 | Readers | Plateau / Network switch | Bottom right (▲ / ○ on phones). Both layers share positions, search, filters, selection and links. |
@@ -138,6 +142,9 @@ flows-site/
 │   │   ├── layout.js       force simulation (d3-force) and its parameters
 │   │   ├── graph.js        pure graph logic: lineage, similarity, search (unit-tested)
 │   │   ├── reader.js       reading panel
+│   │   ├── popups.js       prior / onward flows as pop-ups on the map
+│   │   ├── shepherd.js     the reader's shepherd: route along the footpaths, walking with scroll, the herd following (unit-tested)
+│   │   ├── herd.js         the herd: kept in the browser, optionally linked to the site by passphrase
 │   │   ├── form.js         submit / author-edit / admin-edit form
 │   │   ├── admin.js        /admin
 │   │   ├── api.js          the only module that talks to the backend
@@ -165,6 +172,8 @@ flows-site/
 | `PATCH /api/articles/:id` | author (passphrase) + Turnstile | Proposes an edit; waits for approval. |
 | `DELETE /api/articles/:id` | author (passphrase) + Turnstile | Withdraws the piece. |
 | `POST /api/sign` | public | Previews the mark for a signature key (rate-limited). |
+| `POST /api/herd` | public | A linked herd: send `{ key, read, at }`, get back everything read on any linked device. 120/hour per connection. |
+| `DELETE /api/herd` | public | Deletes a linked herd (`{ key }`). |
 | `GET /api/admin/status`, `/pending`, `/articles?status=` | admin | Setup checks, moderation queue, lists. |
 | `GET` / `PATCH` / `DELETE /api/admin/:id` | admin | Read, edit (title, pen name, body, summary, link, tags, flows), delete. |
 | `POST /api/admin/:id/publish`, `/reject` | admin | Moderation. |
@@ -228,7 +237,7 @@ from above, with mountains, houses and animals drawn side-on like a storybook ma
 
 | On the map | In the landscape |
 |---|---|
-| a piece | a sprawling plateau of bright grassland with sheep and cows grazing; better-linked pieces get bigger plateaus, never touching a neighbour |
+| a piece | a sprawling plateau of bright grassland with sheep, cows and goats grazing; better-linked pieces get bigger plateaus, never touching a neighbour |
 | a flow | a dotted footpath winding along the valley floor from one plateau to the next, with travellers drifting the way ideas flow |
 | a reference | a village in the valley at the plateau's foot: a tower marks a PDF, a windmill a DOI, a barn a web page. The more pieces cite it, the bigger it grows (a chapel from three citations up) |
 | the long valleys | rivers, running from one edge of the map to the other between the plateaus, never up on one; footpaths cross them on stone arch bridges |
@@ -247,6 +256,32 @@ once and paths, rivers and mountains are regrown when it stops. Selection,
 filters and the blue/orange lineage work exactly as in the network. Colours
 are CSS variables (`--pl-*` in `public/css/site.css`) with a moonlit night
 version; grazing, ripples, windmills and travellers stop with reduced motion.
+
+### The shepherd and the herd
+
+On the plateau layer the reader is a shepherd with a crook. Opening a piece
+plans a walk from wherever the shepherd stands to that piece's plateau: the
+fewest hops along footpaths (in either direction), or straight across country
+if no path connects them. How far the shepherd has got along the walk is how
+far the reader has scrolled through the piece, so scrolling back walks them
+back. A piece too short to scroll is walked in a second or two. Opening a
+reference (a village on the map, or a `[1]` in the text) sends the shepherd
+straight to that village. The map follows the shepherd unless the reader takes
+hold of it.
+
+Reaching the end of a piece adds one animal to the herd. Each piece always
+gives the same kind (sheep, cow or goat, picked from its id), and a piece only
+counts once. The herd trails behind the shepherd and gathers round when they
+stop; past 24 animals the rest are shown as a count. In the network view
+there is no shepherd, but reading still earns animals.
+
+The herd lives in the browser (`localStorage`: the ids read to the end and
+where the shepherd stands). **Linking** it is optional: the browser computes
+`SHA-256(SITE_SALT + "herd:" + passphrase)` and sends only that; the server
+files the herd under `HMAC(SIGNING_SECRET, "herd|" + key)`, merging whatever
+each device has read. The same passphrase on another device brings the herd
+over. The herd key differs from the signature key, so using one passphrase for
+both does not tie a reader's herd to their pieces.
 
 ### Signatures
 
@@ -267,6 +302,9 @@ the browser, and the same name + passphrase always gives the same mark.
 
 - D1 stores no IP address, user agent or time of day (dates are `YYYY-MM-DD`).
   Rate limiting uses a daily-rotating hash of the IP, held only in memory or KV for an hour.
+- A linked herd (the `herds` table) holds only the ids of pieces read to the end,
+  where the shepherd stands, and the date of the last change, under a keyed hash
+  of the reader's passphrase. Unlinked herds never leave the browser.
 - No cookies, analytics or third-party requests on reading pages; fonts and
   libraries are self-hosted. Turnstile loads only when a submit form opens.
 - Everything from the API reaches the page through `textContent`, SVG labels included.

@@ -62,6 +62,15 @@ export const SCHEMA = [
   PRIMARY KEY (article_id, source_id)
 )`,
   `CREATE INDEX IF NOT EXISTS citations_source ON citations (source_id)`,
+  // A reader's herd, only if they chose to link it with a passphrase so it follows
+  // them to other devices. The id is a keyed hash of a key the browser derived from
+  // the passphrase; the passphrase itself never reaches the site.
+  `CREATE TABLE IF NOT EXISTS herds (
+  id         TEXT PRIMARY KEY,
+  read       TEXT NOT NULL DEFAULT '[]',        -- JSON list of article ids, in the order they were read
+  at         TEXT,                              -- JSON { kind: 'article' | 'village', id }: where the shepherd stands
+  updated_at TEXT NOT NULL                      -- YYYY-MM-DD
+)`,
   `CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL

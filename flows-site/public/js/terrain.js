@@ -98,7 +98,8 @@ export function herd(id, R) {
     const y = Math.sin(a) * d;
     if (y > 0.1 * R && !(Math.abs(x) > 0.42 * R && y < 0.34 * R)) continue; // the banner and the lower edge
     if (out.some((o) => Math.hypot(o.x - x, o.y - y) < 9)) continue;
-    out.push({ x, y, kind: rnd() < 0.62 ? 'sheep' : 'cow', flip: rnd() < 0.5, delay: rnd() * 6 });
+    const roll = rnd();
+    out.push({ x, y, kind: roll < 0.55 ? 'sheep' : roll < 0.82 ? 'cow' : 'goat', flip: rnd() < 0.5, delay: rnd() * 6 });
   }
   return out.sort((a, b) => a.y - b.y);
 }

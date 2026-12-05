@@ -10,9 +10,23 @@ const f = (n) => Math.round(n * 10) / 10;
 
 // ---------------------------------------------------------------- small pictures
 
-function animalGlyph(a) {
+/** A sheep, a cow or a goat, side-on, its head free to dip and graze. */
+export function animalGlyph(a) {
   const parts =
-    a.kind === 'sheep'
+    a.kind === 'goat'
+      ? [
+          s('path', { class: 'legs', d: 'M-1.6,1 v1.9 M1.3,1 v1.9' }),
+          s('path', { class: 'goat-tail', d: 'M-2.5,-0.7 l-0.8,-0.9' }),
+          s('ellipse', { class: 'goat-coat', cx: 0, cy: -0.1, rx: 2.7, ry: 1.45 }),
+          s(
+            'g',
+            { class: 'head' },
+            s('path', { class: 'goat-horns', d: 'M2.5,-1.7 q-0.4,-1.3 -1.3,-1.4 M3.1,-1.7 q-0.1,-1.4 -0.8,-1.7' }),
+            s('ellipse', { class: 'face goat-face', cx: 3, cy: -1, rx: 0.9, ry: 0.72 }),
+            s('path', { class: 'goat-beard', d: 'M3.3,-0.4 l0.15,0.95' }),
+          ),
+        ]
+      : a.kind === 'sheep'
       ? [
           s('path', { class: 'legs', d: 'M-1.5,1.1 v1.7 M1.1,1.1 v1.7' }),
           s('path', { class: 'wool', d: 'M-2.6,0.2 a1.2,1.2 0 0 1 1,-1.6 a1.3,1.3 0 0 1 2.1,-0.3 a1.2,1.2 0 0 1 1.6,1 a1.1,1.1 0 0 1 -0.4,2 h-3.4 a1.1,1.1 0 0 1 -0.9,-1.1 Z' }),
@@ -25,7 +39,9 @@ function animalGlyph(a) {
           s('ellipse', { class: 'spot', cx: 1.3, cy: 0.5, rx: 0.6, ry: 0.45 }),
           s('g', { class: 'head' }, s('ellipse', { class: 'face cow-face', cx: 3.3, cy: -0.5, rx: 1.05, ry: 0.85 })),
         ];
-  const g = s('g', { class: `animal ${a.kind}`, transform: `translate(${f(a.x)},${f(a.y)}) scale(${a.flip ? -1.3 : 1.3},1.3)` }, parts);
+  // The reader's own animals wear a yellow collar, so they stand out from the grazing herds.
+  const collar = a.collar ? s('circle', { class: 'collar', cx: a.kind === 'cow' ? 2.5 : a.kind === 'goat' ? 2.3 : 2, cy: a.kind === 'cow' ? -0.5 : -0.6, r: 0.75 }) : null;
+  const g = s('g', { class: `animal ${a.kind}`, transform: `translate(${f(a.x)},${f(a.y)}) scale(${a.flip ? -1.3 : 1.3},1.3)` }, parts, collar);
   g.querySelector('.head').style.animationDelay = `${-a.delay.toFixed(2)}s`;
   return g;
 }

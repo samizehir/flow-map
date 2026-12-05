@@ -6,7 +6,9 @@ import { h, s, clear, prefersReducedMotion, byline, append } from './dom.js';
 import { degree, hash32, nodeRadius, placeSources } from './graph.js';
 import { describeSource } from './sources.js';
 import { createSimulation, settle } from './layout.js';
-import { createPlateauLayer, villageGlyph } from './plateau.js';
+import { animalGlyph, createPlateauLayer, villageGlyph } from './plateau.js';
+import { createShepherd } from './shepherd.js';
+import { createFlowPopups } from './popups.js';
 import { villageRadius } from './terrain.js';
 
 const MIN_K = 0.15;
@@ -26,7 +28,7 @@ const ARIA = {
   plateau: 'Landscape map of articles. Each plateau is an article; footpaths along the valleys show how ideas flow; villages are the references they cite.',
 };
 
-export function createMap(container, { onSelect, insets = () => ({ top: 0, right: 0, bottom: 0 }), layout = {} }) {
+export function createMap(container, { onSelect, onSourceOpen = () => {}, insets = () => ({ top: 0, right: 0, bottom: 0 }), layout = {} }) {
   const svg = s('svg', { class: 'map layer-network', 'aria-label': ARIA.network });
   const viewport = s('g', { class: 'viewport' });
   // The plateau layer's landscape, drawn under everything else (and hidden in the network layer).
@@ -40,11 +42,14 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
   const refLinkLayer = s('g', { class: 'ref-links', 'aria-hidden': 'true' });
   const refLayer = s('g', { class: 'refs' });
   const nodeLayer = s('g', { class: 'nodes' });
-  viewport.append(groundLayer, riverLayer, mountainLayer, trailLayer, edgeLayer, refLinkLayer, refLayer, nodeLayer);
+  // The reader's shepherd and herd walk on top of everything else.
+  const shepherdLayer = s('g', { class: 'shepherd-layer', 'aria-hidden': 'true' });
+  viewport.append(groundLayer, riverLayer, mountainLayer, trailLayer, edgeLayer, refLinkLayer, refLayer, nodeLayer, shepherdLayer);
   svg.append(viewport);
   const tooltip = h('div', { class: 'tooltip', role: 'tooltip', hidden: true });
   const refCard = h('div', { class: 'ref-card', role: 'dialog', 'aria-label': 'Reference', hidden: true });
   container.append(svg, tooltip, refCard);
+  const popups = createFlowPopups(container, { onSelect: (id) => onSelect(id) });
 
   let nodes = [];
   let byId = new Map();
@@ -77,6 +82,7 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
       scheduleLabels();
     }
     if (!refCard.hidden) positionRefCard();
+    schedulePopups();
   }
 
   // --- labels: greedy placement so titles don't overlap each other or other nodes ---
@@ -250,6 +256,7 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
       e.head.setAttribute('transform', `translate(${tipX},${tipY}) rotate(${(Math.atan2(uy, ux) * 180) / Math.PI})`);
     }
     placeRefs();
+    schedulePopups();
     if (plateauOn() && landscapeReady) {
       // Plateaus follow their pieces at once; paths, rivers and mountains are
       // rebuilt once the map has stopped moving.
@@ -277,6 +284,81 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
     plateau.drawMountains(nodes, edges, villages);
     svg.classList.remove('landscape-moving');
     applyState();
+    shepherd.refresh();
+  }
+
+  // --- the shepherd (the reader) ------------------------------------------------
+
+  // Where the shepherd stands: on a plateau, just above its name; in a village, among the houses.
+  function locate(loc) {
+    if (!plateauOn() || !landscapeReady || !loc) return null;
+    if (loc.kind === 'article') {
+      const n = byId.get(loc.id);
+      return n && n.R ? { x: n.px, y: n.py - n.R * 0.12 } : null;
+    }
+    const r = refById.get(loc.id);
+    return r && r.px !== undefined ? { x: r.px, y: r.py + 2 } : null;
+  }
+  // The footpath between two pieces, walked in whichever direction is needed.
+  function trailBetween(u, v) {
+    for (const e of edges) {
+      if (!e.trailPoints) continue;
+      if (e.source.id === u && e.target.id === v) return e.trailPoints;
+      if (e.source.id === v && e.target.id === u) return [...e.trailPoints].reverse();
+    }
+    return null;
+  }
+  let following = false;
+  let lastTouched = 0; // the last time the reader panned or zoomed the map themselves
+  const shepherd = createShepherd({
+    layer: shepherdLayer,
+    locate,
+    trail: trailBetween,
+    getIndex: () => index,
+    animalGlyph,
+    onMove(p) {
+      // Keep the shepherd in view while they walk, unless the reader is looking around.
+      if (following && !animation && performance.now() - lastTouched > 2500) centerOn(p);
+      schedulePopups();
+    },
+  });
+
+  /** Centre the view on a point (drawn coordinates), at the current zoom, without animating. */
+  function centerOn(p) {
+    const area = visibleArea();
+    t = { k: t.k, x: area.x + area.w / 2 - p.x * t.k, y: area.y + area.h * 0.45 - p.y * t.k };
+    applyTransform();
+  }
+
+  // --- flow pop-ups ----------------------------------------------------------------
+
+  let popupFrame = null;
+  let popupData = null;
+  function schedulePopups() {
+    if (popupFrame || !popupData) return;
+    popupFrame = requestAnimationFrame(layoutPopups);
+  }
+  function layoutPopups() {
+    popupFrame = null;
+    if (!popupData) return;
+    const toScreen = (p) => ({ x: p.x * t.k + t.x, y: p.y * t.k + t.y });
+    const sel = byId.get(popupData.anchor);
+    // On the landscape the pop-ups gather round the shepherd; in the network, round the piece.
+    const anchorPoint = plateauOn() && shepherd.placed ? shepherd.position : sel ? { x: sel.px, y: sel.py } : null;
+    if (!anchorPoint) return;
+    // Keep clear of the shepherd and herd (or of the selected circle in the network).
+    const onLand = plateauOn() && shepherd.placed;
+    const k = t.k;
+    const keepClear = onLand ? { left: 26 * k, right: 26 * k, up: 26 * k, down: 10 * k } : { left: (sel.r + 8) * k, right: (sel.r + 8) * k, up: (sel.r + 8) * k, down: (sel.r + 8) * k };
+    popups.layout(
+      toScreen(anchorPoint),
+      (id) => {
+        const n = byId.get(id);
+        return n ? toScreen({ x: n.px, y: n.py }) : null;
+      },
+      visibleArea(),
+      { keepClear },
+    );
   }
 
   function setMode(next) {
@@ -289,6 +371,7 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
     if (plateauOn()) reshapeLandscape();
     else placeRefs();
     scheduleLabels();
+    schedulePopups();
   }
 
   // --- references --------------------------------------------------------------
@@ -407,7 +490,7 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
         ]),
       ),
       /^https:\/\//.test(src.url)
-        ? h('a', { class: 'rc-open', href: src.url, target: '_blank', rel: 'noopener nofollow ugc', referrerpolicy: 'no-referrer', text: src.kind === 'pdf' ? 'Open the PDF ↗' : 'Open reference ↗' })
+        ? h('a', { class: 'rc-open', href: src.url, target: '_blank', rel: 'noopener nofollow ugc', referrerpolicy: 'no-referrer', text: src.kind === 'pdf' ? 'Open the PDF ↗' : 'Open reference ↗', onclick: () => onSourceOpen(src.id) })
         : null,
       pinned ? h('button', { type: 'button', class: 'rc-close', 'aria-label': 'Close', text: '×', onclick: () => hideRefCard(true) }) : null,
     );
@@ -455,6 +538,7 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
     if (pointerType === 'mouse' && /^https:\/\//.test(r.src.url)) {
       // A click on the mark goes straight to the source, in a new tab.
       window.open(r.src.url, '_blank', 'noopener,noreferrer');
+      onSourceOpen(r.id);
       return;
     }
     showRefCard(r, { pinned: true });
@@ -767,6 +851,7 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
   }
 
   svg.addEventListener('pointerdown', (e) => {
+    lastTouched = performance.now();
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (animation) cancelAnimationFrame(animation);
     pointers.set(e.pointerId, local(e));
@@ -878,6 +963,7 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
       if (!cardPinned) hideRefCard(true);
       const p = local(e);
       const unit = e.deltaMode === 1 ? 0.05 : e.deltaMode === 2 ? 0.5 : 0.0022;
+      lastTouched = performance.now();
       zoomAround(p.x, p.y, Math.exp(-e.deltaY * unit));
     },
     { passive: false },
@@ -903,6 +989,29 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
 
   return {
     setData,
+    /** The reader's shepherd (plateau layer): see shepherd.js. */
+    shepherd,
+    /** While reading: keep the shepherd in view as they walk. */
+    follow(on) {
+      following = on;
+      if (on && shepherd.placed && plateauOn()) centerOn(shepherd.position);
+    },
+    /** Prior / onward pop-ups for a piece ({ anchor: id, up, down, moreUp, moreDown, loops }), or null. */
+    setFlowPopups(data) {
+      popupData = data;
+      popups.set(data);
+      schedulePopups();
+    },
+    /** Fly to the shepherd if on the landscape, else to the piece. */
+    flyToReader(id, opts) {
+      if (plateauOn() && shepherd.placed) {
+        const p = shepherd.position;
+        const area = visibleArea();
+        // Close enough to see the shepherd and their herd (a little less on a small screen).
+        const k = clampK(Math.max(t.k, area.w < 480 || area.h < 320 ? 1.7 : 2.2));
+        animateTo({ k, x: area.x + area.w / 2 - p.x * k, y: area.y + area.h * 0.45 - p.y * k }, opts?.duration ?? 500);
+      } else flyTo(id, opts);
+    },
     /** 'network' or 'plateau': the same map, drawn as a network or as a landscape. */
     setMode,
     get mode() {

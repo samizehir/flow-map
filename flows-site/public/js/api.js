@@ -58,6 +58,12 @@ export const api = {
   withdraw: (id, payload, admin) => request('DELETE', `/api/articles/${enc(id)}`, { body: payload, admin }),
   sign: (sigKey) => request('POST', '/api/sign', { body: { sig_key: sigKey } }),
 
+  // A reader's herd, kept on the site only if they link it with a passphrase.
+  herd: {
+    sync: ({ key, read, at }) => request('POST', '/api/herd', { body: { key, read, at } }),
+    forget: ({ key }) => request('DELETE', '/api/herd', { body: { key } }),
+  },
+
   admin: {
     status: (key) => request('GET', '/api/admin/status', { admin: key }),
     pending: (key) => request('GET', '/api/admin/pending', { admin: key }),
