@@ -38,9 +38,9 @@ const adminPost = (path, body, method = 'POST') =>
   json(path, { method, headers: { 'content-type': 'application/json', 'x-admin-key': ADMIN }, body: body ? JSON.stringify(body) : undefined });
 
 // Expected lineage for "The map is a claim" (sample0003), computed independently of the app.
-function bfs(start, dir) {
+function bfs(start, dir, flows = SAMPLE_FLOWS) {
   const next = new Map();
-  for (const [s, t] of SAMPLE_FLOWS) {
+  for (const [s, t] of flows) {
     const [a, b] = dir === 'up' ? [t, s] : [s, t];
     if (!next.has(a)) next.set(a, []);
     next.get(a).push(b);
@@ -53,6 +53,21 @@ function bfs(start, dir) {
 }
 
 const browser = await chromium.launch();
+// Newcomers see the plateau layer. The checks in sections 1-12 were written for the
+// network layer, so their contexts start there; section 13 checks the plateau layer
+// with a context that keeps the default.
+const freshContext = browser.newContext.bind(browser);
+browser.newContext = async (opts) => {
+  const c = await freshContext(opts);
+  await c.addInitScript(() => {
+    try {
+      if (!localStorage.getItem('tf-layer')) localStorage.setItem('tf-layer', 'network');
+    } catch {
+      /* storage blocked */
+    }
+  });
+  return c;
+};
 const errors = [];
 const watch = (page, label) => {
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
@@ -520,6 +535,171 @@ try {
   }));
   check('HTML in a reference title or note shows as plain text', inert.flag === undefined && inert.bad === 0 && inert.shown, JSON.stringify(inert));
   await rctx.close();
+
+  // ---------------------------------------------------------------- 13. the plateau layer
+  const pctx = await freshContext({ viewport: { width: 1280, height: 800 } });
+  await pctx.route(/^https:\/\/(en\.wikipedia\.org|arxiv\.org|doi\.org|www\.theatlantic\.com|example\.org)\//, (route) =>
+    route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>stub</title>stub' }),
+  );
+  const pl = await pctx.newPage();
+  watch(pl, 'plateau');
+  await pl.goto(BASE + '/');
+  await pl.waitForSelector('.plateau');
+  const g13 = (await json('/api/graph?fresh=1')).body;
+  check('Newcomers see the plateau layer', (await pl.locator('svg.map.layer-plateau').count()) === 1 && (await pl.locator('#layer-plateau[aria-pressed="true"]').count()) === 1);
+  const counts = await pl.evaluate(() => ({
+    plateaus: document.querySelectorAll('.plateau').length,
+    trails: document.querySelectorAll('.trail').length,
+    rivers: document.querySelectorAll('.river').length,
+    villages: document.querySelectorAll('.village').length,
+    animals: document.querySelectorAll('.animal').length,
+    mountains: document.querySelectorAll('.mtn, .hill').length,
+    bridges: document.querySelectorAll('.bridge').length,
+    villageSizes: [...document.querySelectorAll('.village')].map((v) => [Number(v.dataset.citers), v.querySelectorAll(':scope > g').length]),
+  }));
+  check(
+    'Every piece is a plateau, every flow a footpath, every reference a village',
+    counts.plateaus === g13.articles.length && counts.trails === g13.flows.length && counts.villages === g13.sources.length && counts.animals >= 2 * counts.plateaus,
+    JSON.stringify(counts),
+  );
+  const bySize = (n) => counts.villageSizes.filter(([c]) => c === n).map(([, b]) => b);
+  check(
+    'A village grows with the number of pieces citing its reference',
+    Math.max(...bySize(1)) < Math.min(...bySize(2)) && Math.max(...bySize(2)) < Math.min(...bySize(3)),
+    JSON.stringify(counts.villageSizes),
+  );
+
+  const terrainOk = () =>
+    pl.evaluate(() => {
+      const land = window.__flows.map.landscape();
+      const inside = (poly, x, y) => {
+        let hit = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const a = poly[i];
+          const b = poly[j];
+          if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) hit = !hit;
+        }
+        return hit;
+      };
+      const nearRim = (x, y) => Math.min(...land.plateaus.map((p) => Math.min(...p.rim.map((q) => Math.hypot(q.x - x, q.y - y)))));
+      let onPlateau = 0;
+      let inValley = 0;
+      for (const m of land.mountains) {
+        // Feet: off every plateau and footpath. (A peak may lean in front of a plateau's lower edge.)
+        for (const [x, y] of [
+          [m.x, m.y],
+          [m.x - m.size * 0.75, m.y],
+          [m.x + m.size * 0.75, m.y],
+        ]) {
+          if (land.plateaus.some((p) => inside(p.rim, x, y))) onPlateau++;
+          if (land.trails.some((t) => t.points.some((q) => Math.hypot(q.x - x, q.y - y) < 6))) inValley++;
+          if (land.rivers.some((r) => r.points.some((q) => Math.hypot(q.x - x, q.y - y) < 6))) inValley++;
+        }
+      }
+      // Nestled: a mountain's foot within 10 units of the plateau's edge.
+      const feetNear = (p, m) => Math.min(...[m.x, m.x - m.size * 0.75, m.x + m.size * 0.75].map((x) => Math.min(...p.rim.map((q) => Math.hypot(q.x - x, q.y - m.y)))));
+      const hugged = land.plateaus.filter((p) => land.mountains.some((m) => feetNear(p, m) < 10)).length;
+      // Rivers: never on or right up against a plateau, and running past the outer plateaus at both ends.
+      const riverOnPlateau = land.rivers.reduce((n, r) => n + r.points.filter((q) => land.plateaus.some((p) => inside(p.rim, q.x, q.y)) || nearRim(q.x, q.y) < 9).length, 0);
+      const rims = land.plateaus.flatMap((p) => p.rim);
+      const span = { minY: Math.min(...rims.map((q) => q.y)), maxY: Math.max(...rims.map((q) => q.y)), minX: Math.min(...rims.map((q) => q.x)), maxX: Math.max(...rims.map((q) => q.x)) };
+      const edgeToEdge = land.rivers.every((r) => {
+        const a = r.points[0];
+        const b = r.points[r.points.length - 1];
+        return (a.y < span.minY && b.y > span.maxY) || (a.x < span.minX && b.x > span.maxX);
+      });
+      return { mountains: land.mountains.length, onPlateau, inValley, hugged, plateaus: land.plateaus.length, rivers: land.rivers.length, riverOnPlateau, edgeToEdge, bridges: land.bridges.length, json: JSON.stringify(land.mountains) };
+    });
+  const land1 = await terrainOk();
+  check('Mountains fill the gaps but never stand on a plateau, a footpath or a river', land1.mountains > 30 && land1.onPlateau === 0 && land1.inValley === 0, `${land1.mountains} mountains`);
+  check('Plateaus sit nestled among mountains (no cliff band)', land1.hugged >= land1.plateaus * 0.75 && (await pl.locator('.cliff').count()) === 0, `${land1.hugged} of ${land1.plateaus}`);
+  check('Rivers run along the long valleys, edge to edge, never touching a plateau', land1.rivers >= 1 && land1.riverOnPlateau === 0 && land1.edgeToEdge && counts.rivers === land1.rivers, JSON.stringify({ rivers: land1.rivers, riverOnPlateau: land1.riverOnPlateau, edgeToEdge: land1.edgeToEdge }));
+  check('A stone arch bridge wherever a footpath crosses a river', land1.bridges > 0 && counts.bridges === land1.bridges && (await pl.locator('.bridge .bridge-arch').count()) === land1.bridges, `${land1.bridges} bridges`);
+  await pl.screenshot({ path: join(SHOTS, '12-plateau-map.png') });
+  await pl.reload();
+  await pl.waitForSelector('.plateau');
+  const land2 = await terrainOk();
+  check('The landscape is the same on every visit', land1.json === land2.json);
+
+  // Clicking a plateau selects its piece, with the same lineage as the network.
+  const plateauBox = await pl.locator('.plateau[data-id="sample0003"] .grass').boundingBox();
+  await pl.mouse.click(plateauBox.x + plateauBox.width / 2, plateauBox.y + plateauBox.height * 0.25);
+  await pl.waitForSelector('.reader-title');
+  const pSel = await pl.evaluate(() => ({
+    title: document.querySelector('.reader-title').textContent,
+    selected: [...document.querySelectorAll('.plateau.is-selected')].map((p) => p.dataset.id),
+    up: [...document.querySelectorAll('.plateau.is-up')].map((p) => p.dataset.id).sort(),
+    down: [...document.querySelectorAll('.plateau.is-down')].map((p) => p.dataset.id).sort(),
+    trailsUp: document.querySelectorAll('.trail.is-up').length,
+    edgesUp: window.__flows.state.index && document.querySelectorAll('.edge.is-up').length,
+  }));
+  check('Clicking a plateau opens its piece', pSel.title === 'The map is a claim' && JSON.stringify(pSel.selected) === '["sample0003"]');
+  // By now earlier sections have added pieces of their own, so expect the lineage of the live graph.
+  const liveFlows = g13.flows.map((x) => [x.source, x.target]);
+  check('Plateaus upstream and downstream light up like the network', JSON.stringify(pSel.up) === JSON.stringify(bfs('sample0003', 'up', liveFlows)) && JSON.stringify(pSel.down) === JSON.stringify(bfs('sample0003', 'down', liveFlows)) && pSel.trailsUp === pSel.edgesUp, JSON.stringify(pSel));
+  await pl.waitForTimeout(700);
+  await pl.screenshot({ path: join(SHOTS, '13-plateau-selected.png') });
+  await pl.locator('#drawer-close').click();
+
+  // Villages behave like reference marks.
+  const antId = g13.sources.find((x) => x.title === 'Actor–network theory').id;
+  await pl.evaluate(() => window.__flows.map.fit({ duration: 0 }));
+  await pl.locator(`.ref[data-ref="${antId}"] .village`).hover();
+  await pl.waitForSelector('.ref-card:not([hidden])');
+  check('Hovering a village shows its reference', (await pl.locator('.ref-card .rc-open').getAttribute('href')) === g13.sources.find((x) => x.id === antId).url);
+  const [pPop] = await Promise.all([pctx.waitForEvent('page'), pl.locator(`.ref[data-ref="${antId}"] .village`).click()]);
+  await pPop.waitForLoadState();
+  check('Clicking a village opens the reference', pPop.url() === g13.sources.find((x) => x.id === antId).url, pPop.url());
+  await pPop.close();
+  await pl.mouse.move(5, 400);
+
+  // Dragging a plateau: paths and mountains are rebuilt around its new place.
+  const beforeDrag = await terrainOk();
+  const dragBox = await pl.locator('.plateau[data-id="sample0009"] .grass').boundingBox();
+  await pl.mouse.move(dragBox.x + dragBox.width / 2, dragBox.y + dragBox.height * 0.25);
+  await pl.mouse.down();
+  await pl.mouse.move(dragBox.x + dragBox.width / 2 + 60, dragBox.y + dragBox.height * 0.25 + 40, { steps: 8 });
+  await pl.mouse.up();
+  await pl.waitForFunction(() => !document.querySelector('svg.map').classList.contains('landscape-moving'), null, { timeout: 15000 });
+  const afterDrag = await terrainOk();
+  check('Dragging a plateau regrows the land around it, still clear of plateaus and paths', afterDrag.json !== beforeDrag.json && afterDrag.onPlateau === 0 && afterDrag.inValley === 0);
+
+  // The switch, remembered across visits.
+  await pl.click('#layer-network');
+  check('The switch shows the network', (await pl.locator('svg.map.layer-network').count()) === 1 && (await pl.locator('.ground').isHidden()));
+  await pl.reload();
+  await pl.waitForSelector('.node');
+  check('…and the choice is remembered', (await pl.locator('svg.map.layer-network').count()) === 1);
+  await pl.click('#layer-plateau');
+  check('…and switches back', (await pl.locator('svg.map.layer-plateau').count()) === 1 && (await pl.locator('.ground').isVisible()));
+  await pctx.close();
+
+  // Night, phones, reduced motion.
+  const pnight = await freshContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, colorScheme: 'dark', reducedMotion: 'reduce' });
+  const pn = await pnight.newPage();
+  watch(pn, 'plateau-phone');
+  await pn.goto(BASE + '/');
+  await pn.waitForSelector('.plateau');
+  await pn.waitForTimeout(300);
+  const pPhone = await pn.evaluate(() => {
+    const box = (el) => el.getBoundingClientRect();
+    const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const toggle = document.querySelector('.layer-toggle');
+    return {
+      bg: getComputedStyle(document.querySelector('.map-wrap')).backgroundColor,
+      overflow: document.documentElement.scrollWidth > innerWidth,
+      buttons: [...toggle.querySelectorAll('button')].map((b) => Math.round(box(b).height)),
+      keyClash: overlap(box(toggle), box(document.querySelector('.legend'))) || overlap(box(toggle), box(document.querySelector('.map-controls'))),
+      grazing: getComputedStyle(document.querySelector('.animal .head')).animationName,
+      ripples: document.querySelector('.river-ripples') ? getComputedStyle(document.querySelector('.river-ripples')).animationName : 'none',
+      travellers: getComputedStyle(document.querySelector('.trail-travellers')).display,
+    };
+  });
+  check('Plateau layer at night', pPhone.bg === 'rgb(27, 40, 38)', pPhone.bg);
+  check('Plateau layer at 360px: no sideways scrolling, switch clear of the key and zoom, 44px targets', !pPhone.overflow && !pPhone.keyClash && pPhone.buttons.every((b) => b >= 44), JSON.stringify(pPhone));
+  check('Reduced motion: animals, water and travellers keep still', pPhone.grazing === 'none' && pPhone.ripples === 'none' && pPhone.travellers === 'none', JSON.stringify(pPhone));
+  await pn.screenshot({ path: join(SHOTS, '14-plateau-phone-night.png') });
+  await pnight.close();
 
   // ---------------------------------------------------------------- 10. rate limit (not stored in D1)
   let limited = false;

@@ -44,6 +44,8 @@ const state = {
   returnFocus: null,
   guardUntil: 0,
   showRefs: local.get('tf-refs') !== 'off',
+  // How the map is drawn: the landscape by default; a visitor's choice is remembered in their browser.
+  layer: local.get('tf-layer') === 'network' ? 'network' : 'plateau',
 };
 
 const map = createMap(els.map, {
@@ -75,7 +77,8 @@ function drawerInsets() {
   let top = topbar.getBoundingClientRect().bottom;
   if (!els.activeFilters.hidden) top = Math.max(top, els.activeFilters.getBoundingClientRect().bottom + 4);
   // On phones the key and zoom strip take a band along the bottom: keep the map above it.
-  const chrome = mobile.matches ? Math.max(els.legend.offsetHeight, controls.offsetHeight) + 24 : 0;
+  const toggle = $('.layer-toggle');
+  const chrome = mobile.matches ? Math.max(els.legend.offsetHeight, controls.offsetHeight + (toggle?.offsetHeight || 0) + 10) + 24 : 0;
   if (els.drawer.hidden) return { top, right: 0, bottom: chrome };
   return mobile.matches ? { top, right: 0, bottom: els.drawer.offsetHeight } : { top, right: els.drawer.offsetWidth, bottom: 0 };
 }
@@ -456,6 +459,21 @@ function notice(message, { sticky = false, action = null } = {}) {
 
 // --- data --------------------------------------------------------------------------------
 
+// --- plateau / network ------------------------------------------------------------
+
+const layerButtons = { plateau: $('#layer-plateau'), network: $('#layer-network') };
+function setLayer(layer, { remember = true } = {}) {
+  state.layer = layer;
+  if (remember) local.set('tf-layer', layer);
+  map.setMode(layer);
+  for (const [name, button] of Object.entries(layerButtons)) button.setAttribute('aria-pressed', String(name === layer));
+  els.legend.classList.toggle('mode-plateau', layer === 'plateau');
+  syncInsets();
+  if (state.index) map.fit({ ids: state.matched?.size ? state.matched : null });
+}
+layerButtons.plateau.addEventListener('click', () => setLayer('plateau'));
+layerButtons.network.addEventListener('click', () => setLayer('network'));
+
 // The reference layer can be switched off; the choice is remembered in this browser only.
 function setRefsVisible(on) {
   state.showRefs = on;
@@ -509,6 +527,10 @@ async function start() {
     document.title = config.siteName;
     els.siteTitle.textContent = config.siteName;
     if (adminKey.get()) els.adminLink.hidden = false;
+    // Choose the layer before the first drawing, so only one is ever built at start.
+    map.setMode(state.layer);
+    for (const [name, button] of Object.entries(layerButtons)) button.setAttribute('aria-pressed', String(name === state.layer));
+    els.legend.classList.toggle('mode-plateau', state.layer === 'plateau');
     useGraph(graph);
     setRefsVisible(state.showRefs);
     map.fit({ duration: 0 });

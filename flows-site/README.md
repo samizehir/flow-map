@@ -9,6 +9,7 @@ upstream lights up blue, everything downstream orange, and the rest fades.
 - **Pseudonymous.** A pen name per piece, plus an optional passphrase that produces a mark (`◆K3F9QX2A`) proving later pieces come from the same author.
 - **Authors can edit or withdraw** their own pieces with that passphrase. Edits are approved before they go live.
 - **Full text, a link out, or both.** A piece can live here, or be a summary pointing to Substack or a blog.
+- **Two ways to see the same map.** The **Plateau** layer (what newcomers see) draws it as a landscape: every piece a green plateau with grazing animals, every flow a footpath along the valleys, every reference a village, rivers down the long valleys and mountains filling the gaps. The **Network** layer draws the same pieces and flows as circles and arrows. A switch in the corner flips between them; each visitor's choice is remembered in their browser.
 - **References as a quiet sub-layer.** The sources a piece cites (web pages, PDFs, DOIs) appear as small marks beside it, with dotted ties. Hover one to see it and open it; `[1]`-style citations in the text link straight to them. A source cited by several pieces is one shared mark between them.
 - **The map arranges itself.** Linked pieces, and pieces that share neighbours and tags, drift together. The layout is the same on every visit and only changes when content does.
 - **Private by design.** No IP addresses, user agents, cookies, analytics or third-party fonts. It works in Tor Browser.
@@ -113,6 +114,7 @@ go live at once and the map flies to them.
 | Readers | `/` | Pan (drag), zoom (wheel, pinch, + / −), fit to screen, search (press `/`), filter by tag or author, click a circle to read. |
 | Readers | `/a/<id>` | A link to one piece; the map opens with it selected. **Copy link** in the reader gives you this. |
 | Writers | `/submit` | Title, pen name, optional passphrase, summary, tags, "builds on" / "feeds into" links with optional "how" notes, references (title + https:// address or DOI + optional note), Markdown body with preview, or a link to where the piece lives. |
+| Readers | Plateau / Network switch | Bottom right (▲ / ○ on phones). Both layers share positions, search, filters, selection and links. |
 | Readers | reference marks | Hover a small square on the map to see the source and who cites it; click to open it in a new tab (on a phone, tap for the card). In a piece, `[1]` links open the reference, and the numbered list at the end has them all. **Filter → Layers** hides the marks. |
 | Authors | reader → **Edit or withdraw** | Re-enter the pen name's passphrase to propose an edit (goes to the admin) or withdraw the piece (immediate). |
 | You | `/admin` | Approve / reject / edit / delete submissions, apply or discard proposed edits (with a line-by-line diff), unpublish or delete published pieces, remove or reload samples. |
@@ -130,7 +132,9 @@ flows-site/
 │   ├── css/site.css        all styles: light + dark, phones, reduced motion
 │   ├── js/
 │   │   ├── app.js          map page: routing, search, filters, drawer
-│   │   ├── map.js          SVG rendering, pan/zoom/pinch/drag, particles, label placement
+│   │   ├── map.js          SVG rendering, pan/zoom/pinch/drag, particles, label placement, layer switch
+│   │   ├── terrain.js      the plateau layer's landscape as geometry: plateaus, paths, rivers, mountains (unit-tested)
+│   │   ├── plateau.js      drawing the landscape: plateaus, animals, villages, bridges, rivers, mountains
 │   │   ├── layout.js       force simulation (d3-force) and its parameters
 │   │   ├── graph.js        pure graph logic: lineage, similarity, search (unit-tested)
 │   │   ├── reader.js       reading panel
@@ -216,6 +220,33 @@ hub (4+ links) and a **dashed ring** stands alone; the key in the corner explain
 them. Upstream is blue, downstream orange, and the selected piece gets a
 highlighter stroke. Colours and fonts are all CSS variables at the top of
 `public/css/site.css`.
+
+### The plateau layer
+
+The same pieces, positions and flows, drawn as an illustrated landscape seen
+from above, with mountains, houses and animals drawn side-on like a storybook map.
+
+| On the map | In the landscape |
+|---|---|
+| a piece | a sprawling plateau of bright grassland with sheep and cows grazing; better-linked pieces get bigger plateaus, never touching a neighbour |
+| a flow | a dotted footpath winding along the valley floor from one plateau to the next, with travellers drifting the way ideas flow |
+| a reference | a village in the valley at the plateau's foot: a tower marks a PDF, a windmill a DOI, a barn a web page. The more pieces cite it, the bigger it grows (a chapel from three citations up) |
+| the long valleys | rivers, running from one edge of the map to the other between the plateaus, never up on one; footpaths cross them on stone arch bridges |
+| the gaps | mountain ranges crowding right up to each plateau so it sits nestled among them, thinning out past the edge of the map |
+
+Rivers are found as the cheapest course across the map (the short way) over a
+grid where crossing is cheapest in the middle of the valleys, impossible near
+a plateau or village, and dearer outside the cluster of plateaus. A second or
+third river must find a valley of its own. Mountains come from a ring around
+every plateau plus a grid for the wider gaps; each is kept only if its feet
+stay off plateaus, footpaths, rivers and villages.
+
+Everything is seeded from ids, so the landscape is the same on every visit.
+While the map moves (dragging, a new piece settling in) the plateaus follow at
+once and paths, rivers and mountains are regrown when it stops. Selection,
+filters and the blue/orange lineage work exactly as in the network. Colours
+are CSS variables (`--pl-*` in `public/css/site.css`) with a moonlit night
+version; grazing, ripples, windmills and travellers stop with reduced motion.
 
 ### Signatures
 

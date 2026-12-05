@@ -37,24 +37,28 @@ export function buildIndex(articles, flows, sources = [], citations = []) {
 
 /**
  * Where to draw each reference mark, given the drawn article positions
- * (Map id -> { x, y, r, labelLeft, labelW }). A reference cited by one article
+ * (Map id -> { x, y, r, labelLeft, labelW }). In the plateau layer each entry
+ * also has rimAt(angle) (the cliff's distance from the centre in that direction)
+ * and ringAt(angle) (where its villages sit), and noLabel (titles sit inside). A reference cited by one article
  * fans out beside it, in the widest free angle (away from its ties, its title
  * and any shared references); one cited by several sits between them. Marks
  * keep clear of article circles, titles and each other where they can.
  * Returns Map sourceId -> { x, y }.
  */
-export function placeSources(index, pos, { distance = 20, spacing = 13, ringGap = 12 } = {}) {
+export function placeSources(index, pos, { distance = 20, spacing = 13, ringGap = 12, markRadius = () => 0 } = {}) {
   const out = new Map();
   const nodes = [...pos.values()];
-  const clear = (x, y) => {
+  // `extra`: how far this mark spreads beyond a small one (a big village needs more room).
+  const clear = (x, y, extra = 0) => {
     for (const p of nodes) {
-      if (Math.hypot(x - p.x, y - p.y) < p.r + 9) return false;
+      const limit = (p.rimAt ? p.rimAt(Math.atan2(y - p.y, x - p.x)) + 7 : p.r + 9) + extra;
+      if (Math.hypot(x - p.x, y - p.y) < limit) return false;
       if (p.labelW) {
         const x0 = p.labelLeft ? p.x - p.r - 5 - p.labelW : p.x + p.r + 5;
         if (x > x0 - 6 && x < x0 + p.labelW + 6 && Math.abs(y - p.y) < 14) return false;
       }
     }
-    for (const q of out.values()) if (Math.hypot(x - q.x, y - q.y) < 10) return false;
+    for (const q of out.values()) if (Math.hypot(x - q.x, y - q.y) < 10 + extra + (q.extra || 0)) return false;
     return true;
   };
 
@@ -72,19 +76,20 @@ export function placeSources(index, pos, { distance = 20, spacing = 13, ringGap 
     cx /= citers.length;
     cy /= citers.length;
     const start = (hash32(id) / 2 ** 32) * Math.PI * 2;
+    const extra = markRadius(src);
     let spot = { x: cx + Math.cos(start) * 16, y: cy + Math.sin(start) * 16 };
-    search: for (const radius of [16, 28, 40, 54]) {
+    search: for (const radius of [16, 28, 40, 54, 70]) {
       for (let i = 0; i < 12; i++) {
         const a = start + (i * Math.PI) / 6;
         const x = cx + Math.cos(a) * radius;
         const y = cy + Math.sin(a) * radius;
-        if (clear(x, y)) {
+        if (clear(x, y, extra)) {
           spot = { x, y };
           break search;
         }
       }
     }
-    out.set(id, spot);
+    out.set(id, { ...spot, extra });
   }
 
   const TAU = Math.PI * 2;
@@ -95,7 +100,7 @@ export function placeSources(index, pos, { distance = 20, spacing = 13, ringGap 
     if (!own.length) continue;
     // The title occupies a wedge on its side; ties and shared marks occupy their directions.
     const side = p.labelLeft ? Math.PI : 0;
-    const taken = [side - 0.55, side, side + 0.55];
+    const taken = p.noLabel ? [] : [side - 0.55, side, side + 0.55];
     for (const { id } of [...index.parents.get(articleId), ...index.children.get(articleId)]) {
       const q = pos.get(id);
       if (q) taken.push(Math.atan2(q.y - p.y, q.x - p.x));
@@ -105,8 +110,9 @@ export function placeSources(index, pos, { distance = 20, spacing = 13, ringGap 
       if (q) taken.push(Math.atan2(q.y - p.y, q.x - p.x));
     }
     const sorted = taken.map((a) => ((a % TAU) + TAU) % TAU).sort((a, b) => a - b);
-    let gapStart = sorted[sorted.length - 1];
-    let gapSize = sorted[0] + TAU - gapStart;
+    // Nothing around it at all: start the fan due south-west (a stable, arbitrary choice).
+    let gapStart = sorted.length ? sorted[sorted.length - 1] : Math.PI * 0.25;
+    let gapSize = sorted.length ? sorted[0] + TAU - gapStart : TAU;
     for (let i = 1; i < sorted.length; i++) {
       if (sorted[i] - sorted[i - 1] > gapSize) {
         gapStart = sorted[i - 1];
@@ -124,9 +130,10 @@ export function placeSources(index, pos, { distance = 20, spacing = 13, ringGap 
         const a = middle + (j - (count - 1) / 2) * step;
         // Step outward if something is already there.
         let spot = null;
+        const base = p.ringAt ? p.ringAt(a) + ring * ringGap : radius;
         for (let extra = 0; extra <= 2 && !spot; extra++) {
-          const x = p.x + Math.cos(a) * (radius + extra * ringGap);
-          const y = p.y + Math.sin(a) * (radius + extra * ringGap);
+          const x = p.x + Math.cos(a) * (base + extra * ringGap);
+          const y = p.y + Math.sin(a) * (base + extra * ringGap);
           if (clear(x, y) || extra === 2) spot = { x, y };
         }
         out.set(own[placed + j], spot);

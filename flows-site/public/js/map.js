@@ -6,6 +6,8 @@ import { h, s, clear, prefersReducedMotion, byline, append } from './dom.js';
 import { degree, hash32, nodeRadius, placeSources } from './graph.js';
 import { describeSource } from './sources.js';
 import { createSimulation, settle } from './layout.js';
+import { createPlateauLayer, villageGlyph } from './plateau.js';
+import { villageRadius } from './terrain.js';
 
 const MIN_K = 0.15;
 const MAX_K = 4;
@@ -17,16 +19,28 @@ const GRID = 28; // graph-paper spacing at zoom 1
 const HEAD = 7; // arrowhead length in map units
 const PARTICLE_PERIOD = 26; // must match the dash period in site.css
 const REF_K = 0.55; // below this zoom, reference marks show only for the selected piece
+const DETAIL_K = 0.6; // plateau layer: below this zoom, grazing animals are left out
+const PLATEAU_LABEL_K = 0.5; // plateau layer: below this zoom, names show only for the selection
+const ARIA = {
+  network: 'Map of articles. Each circle is an article; arrows show how ideas flow.',
+  plateau: 'Landscape map of articles. Each plateau is an article; footpaths along the valleys show how ideas flow; villages are the references they cite.',
+};
 
 export function createMap(container, { onSelect, insets = () => ({ top: 0, right: 0, bottom: 0 }), layout = {} }) {
-  const svg = s('svg', { class: 'map', 'aria-label': 'Map of articles. Each circle is an article; arrows show how ideas flow.' });
+  const svg = s('svg', { class: 'map layer-network', 'aria-label': ARIA.network });
   const viewport = s('g', { class: 'viewport' });
+  // The plateau layer's landscape, drawn under everything else (and hidden in the network layer).
+  const groundLayer = s('g', { class: 'ground', 'aria-hidden': 'true' });
+  const riverLayer = s('g', { class: 'rivers', 'aria-hidden': 'true' });
+  const mountainLayer = s('g', { class: 'mountains', 'aria-hidden': 'true' });
+  const trailLayer = s('g', { class: 'trails', 'aria-hidden': 'true' });
+  const plateau = createPlateauLayer({ layers: { ground: groundLayer, rivers: riverLayer, mountains: mountainLayer, trails: trailLayer } });
   const edgeLayer = s('g', { class: 'edges', 'aria-hidden': 'true' });
   // The reference sub-layer sits under the articles: faint dotted ties and small marks.
   const refLinkLayer = s('g', { class: 'ref-links', 'aria-hidden': 'true' });
   const refLayer = s('g', { class: 'refs' });
   const nodeLayer = s('g', { class: 'nodes' });
-  viewport.append(edgeLayer, refLinkLayer, refLayer, nodeLayer);
+  viewport.append(groundLayer, riverLayer, mountainLayer, trailLayer, edgeLayer, refLinkLayer, refLayer, nodeLayer);
   svg.append(viewport);
   const tooltip = h('div', { class: 'tooltip', role: 'tooltip', hidden: true });
   const refCard = h('div', { class: 'ref-card', role: 'dialog', 'aria-label': 'Reference', hidden: true });
@@ -42,6 +56,8 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
   let t = { x: 0, y: 0, k: 1 };
   let state = { selected: null, highlight: null, filter: null };
   let animation = null;
+  let mode = 'network'; // or 'plateau'
+  const plateauOn = () => mode === 'plateau';
 
   // --- drawing ---------------------------------------------------------------
 
@@ -57,6 +73,7 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
     if (t.k !== lastK) {
       lastK = t.k;
       svg.classList.toggle('refs-far', t.k < REF_K);
+      svg.classList.toggle('detail-far', t.k < DETAIL_K);
       scheduleLabels();
     }
     if (!refCard.hidden) positionRefCard();
@@ -96,11 +113,44 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
     const circles = nodes.map((n) => ({ n, x: n.px * k + t.x, y: n.py * k + t.y, r: n.r * k + 2 }));
     const area = visibleArea();
     const inArea = (x, y) => x >= area.x && x <= area.x + area.w && y >= area.y && y <= area.y + area.h;
-    const order = [...nodes].sort((a, b) => Number(important(b)) - Number(important(a)) || b.r - a.r || (a.id < b.id ? -1 : 1));
+    const extent = (n) => (plateauOn() && n.R ? n.R : n.r);
+    const order = [...nodes].sort((a, b) => Number(important(b)) - Number(important(a)) || extent(b) - extent(a) || (a.id < b.id ? -1 : 1));
     const placed = [];
     for (const n of order) {
       const sx = n.px * k + t.x;
       const sy = n.py * k + t.y;
+      if (plateauOn() && n.R) {
+        // Plateau layer: the name sits on a banner across the plateau's lower half.
+        const w = labelWidth(n) + 14;
+        const cy = sy + n.R * 0.42 * k;
+        const box = { x0: sx - w / 2, x1: sx + w / 2, y0: cy - 11, y1: cy + 11 };
+        let shown = false;
+        if (!faded(n) && inArea(sx, sy) && (k >= PLATEAU_LABEL_K || important(n))) {
+          // A banner gives way rather than cover another plateau or another banner.
+          const coversOther = nodes.some(
+            (m) => m !== n && m.R && circleHitsBox({ x: m.px * k + t.x, y: m.py * k + t.y, r: m.R * 0.75 * k }, box),
+          );
+          shown = n.id === selected || (!coversOther && !placed.some((b) => boxesOverlap(b, box)));
+          if (shown) placed.push(box);
+        }
+        n.el.classList.toggle('label-hidden', !shown);
+        n.labelMode = 'plateau';
+        n.labelSide = false;
+        n.labelEl.setAttribute('x', 0);
+        n.labelEl.setAttribute('y', f1(n.R * 0.42));
+        n.labelEl.setAttribute('text-anchor', 'middle');
+        n.markEl.setAttribute('x', f1(-w / 2 / k));
+        n.markEl.setAttribute('y', f1(n.R * 0.42 - 11 / k));
+        n.markEl.setAttribute('width', f1(w / k));
+        n.markEl.setAttribute('height', f1(21 / k));
+        continue;
+      }
+      if (n.labelMode === 'plateau') {
+        // Back from the plateau layer: put the label beside the dot again.
+        n.labelMode = 'network';
+        n.labelSide = undefined;
+        n.labelEl.setAttribute('y', 0);
+      }
       let side = null;
       if (!faded(n) && inArea(sx, sy) && (k >= LABEL_K || important(n))) {
         const w = labelWidth(n);
@@ -136,6 +186,7 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
     }
     placeRefs();
   }
+  const f1 = (v) => Math.round(v * 100) / 100;
   let labelFrame = null;
   let lastLabels = 0;
   function scheduleLabels() {
@@ -199,15 +250,65 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
       e.head.setAttribute('transform', `translate(${tipX},${tipY}) rotate(${(Math.atan2(uy, ux) * 180) / Math.PI})`);
     }
     placeRefs();
+    if (plateauOn() && landscapeReady) {
+      // Plateaus follow their pieces at once; paths, rivers and mountains are
+      // rebuilt once the map has stopped moving.
+      plateau.move(nodes);
+      svg.classList.add('landscape-moving');
+      clearTimeout(reshapeTimer);
+      reshapeTimer = setTimeout(reshapeLandscape, 180);
+    }
+  }
+
+  // --- the plateau layer's landscape -------------------------------------------
+
+  let landscapeReady = false;
+  let reshapeTimer = null;
+  function reshapeLandscape() {
+    clearTimeout(reshapeTimer);
+    reshapeTimer = null;
+    if (!plateauOn() || !nodes.length) return;
+    plateau.shapePlateaus(nodes, index);
+    landscapeReady = true;
+    placeRefs();
+    const villages = refs.filter((r) => r.px !== undefined).map((r) => ({ x: r.px, y: r.py, r: villageRadius(r.src.citedBy.length) + 3 }));
+    plateau.drawPaths(edges);
+    plateau.drawRivers(nodes, edges, villages);
+    plateau.drawMountains(nodes, edges, villages);
+    svg.classList.remove('landscape-moving');
+    applyState();
+  }
+
+  function setMode(next) {
+    mode = next === 'plateau' ? 'plateau' : 'network';
+    svg.classList.toggle('layer-plateau', plateauOn());
+    svg.classList.toggle('layer-network', !plateauOn());
+    container.classList.toggle('mode-plateau', plateauOn());
+    svg.setAttribute('aria-label', ARIA[mode]);
+    hideRefCard(true);
+    if (plateauOn()) reshapeLandscape();
+    else placeRefs();
+    scheduleLabels();
   }
 
   // --- references --------------------------------------------------------------
 
   function placeRefs() {
-    if (!refs.length) return;
+    if (!refs.length || nodes.some((n) => !Number.isFinite(n.px) || !Number.isFinite(n.py))) return;
     // Titles count as obstacles at their size at zoom 1, so marks don't shift as you zoom.
-    const pos = new Map(nodes.map((n) => [n.id, { x: n.px, y: n.py, r: n.r, labelLeft: n.labelSide, labelW: labelFont ? labelWidth(n) : 0 }]));
-    const placed = placeSources(index, pos);
+    const onPlateaus = plateauOn() && landscapeReady;
+    const pos = new Map(
+      nodes.map((n) => [
+        n.id,
+        onPlateaus
+          ? // Villages sit in the valley just past the plateau's edge.
+            { x: n.px, y: n.py, r: n.R, rimAt: (a) => n.shape.radiusAt(a), ringAt: (a) => n.shape.radiusAt(a) + 13, noLabel: true }
+          : { x: n.px, y: n.py, r: n.r, labelLeft: n.labelSide, labelW: labelFont ? labelWidth(n) : 0 },
+      ]),
+    );
+    // On the plateaus a reference is a village, and a village cited by many pieces needs more room.
+    const placed = placeSources(index, pos, onPlateaus ? { markRadius: (src) => villageRadius(src.citedBy.length) - 6.5 } : {});
+    const edgeOf = (a, ux, uy) => (onPlateaus ? a.shape.radiusAt(Math.atan2(uy, ux)) + 2 : a.r + 1.5);
     for (const r of refs) {
       const p = placed.get(r.id);
       if (!p) continue;
@@ -219,8 +320,9 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
         const dx = p.x - a.px;
         const dy = p.y - a.py;
         const len = Math.hypot(dx, dy) || 1;
-        l.line.setAttribute('x1', a.px + (dx / len) * (a.r + 1.5));
-        l.line.setAttribute('y1', a.py + (dy / len) * (a.r + 1.5));
+        const rim = edgeOf(a, dx / len, dy / len);
+        l.line.setAttribute('x1', a.px + (dx / len) * rim);
+        l.line.setAttribute('y1', a.py + (dy / len) * rim);
         l.line.setAttribute('x2', p.x - (dx / len) * 4);
         l.line.setAttribute('y2', p.y - (dy / len) * 4);
       }
@@ -252,6 +354,7 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
         },
         s('circle', { class: 'ref-hit', r: 9 }),
         (REF_SHAPES[src.kind] || REF_SHAPES.web)(),
+        villageGlyph(src),
         r.numEl,
       );
       for (const article of src.citedBy) {
@@ -388,6 +491,7 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
           dataset: { id: n.id },
         },
         s('circle', { class: 'node-hit', r: Math.max(n.r + 6, 16) }),
+        (n.plateauHit = s('circle', { class: 'plateau-hit', r: 0 })),
         s('circle', { class: 'node-halo', r: n.r + 7 }),
         deg >= 4 ? s('circle', { class: 'node-ring', r: n.r + 3.5 }) : null,
         s('circle', { class: 'node-dot', r: n.r }),
@@ -414,6 +518,13 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
       c.toggle('is-down', down);
       c.toggle('is-faded', Boolean(faded));
       n.el.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+      if (n.plateauEl) {
+        const pc = n.plateauEl.classList;
+        pc.toggle('is-selected', isSel);
+        pc.toggle('is-up', up);
+        pc.toggle('is-down', down);
+        pc.toggle('is-faded', Boolean(faded));
+      }
     }
     for (const e of edges) {
       const up = hl?.upEdges.has(e.key) || false;
@@ -423,6 +534,11 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
       c.toggle('is-up', up);
       c.toggle('is-down', down);
       c.toggle('is-faded', Boolean(faded) && !(up || down));
+      if (e.trailEl) {
+        e.trailEl.classList.toggle('is-up', up);
+        e.trailEl.classList.toggle('is-down', down);
+        e.trailEl.classList.toggle('is-faded', Boolean(faded) && !(up || down));
+      }
     }
     // References: the selected piece's own are drawn darker, with their [n] numbers.
     const numbers = new Map(((selected && index.citations.get(selected)) || []).map((c) => [c.source, c.n]));
@@ -470,7 +586,14 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
     if (simulation) simulation.stop();
     const aspect = (container.clientWidth || 1) / (container.clientHeight || 1);
     simulation = createSimulation(nodes, index, { portrait: aspect < 1, aspect, ...layout });
+    // Every node has a drawn position from the start, so nothing scheduled before
+    // the first frame (labels, reference marks) ever sees an undefined one.
+    for (const n of nodes) {
+      n.px = n.x * stretch.x;
+      n.py = n.y * stretch.y;
+    }
     simulation.on('tick', drawPositions);
+    landscapeReady = false;
     buildElements();
     applyState();
 
@@ -485,6 +608,7 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
       computeStretch();
       drawPositions();
     }
+    if (plateauOn()) reshapeLandscape();
   }
 
   let tweenFrame = null;
@@ -549,16 +673,20 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
+    const onPlateaus = plateauOn() && landscapeReady;
     for (const n of list) {
-      minX = Math.min(minX, n.px - n.r);
-      maxX = Math.max(maxX, n.px + n.r);
-      minY = Math.min(minY, n.py - n.r);
-      maxY = Math.max(maxY, n.py + n.r);
+      // A plateau reaches out to 1.28 R at most.
+      const r = onPlateaus ? n.R * 1.28 : n.r;
+      minX = Math.min(minX, n.px - r);
+      maxX = Math.max(maxX, n.px + r);
+      minY = Math.min(minY, n.py - r);
+      maxY = Math.max(maxY, n.py + r);
     }
-    const k = clampK(Math.min((area.w - pad * 2 - labelRoom) / (maxX - minX || 1), (area.h - pad * 2) / (maxY - minY || 1), maxK));
+    const room = onPlateaus ? 0 : labelRoom;
+    const k = clampK(Math.min((area.w - pad * 2 - room) / (maxX - minX || 1), (area.h - pad * 2) / (maxY - minY || 1), maxK));
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
-    animateTo({ k, x: area.x + (area.w - labelRoom) / 2 - cx * k, y: area.y + area.h / 2 - cy * k }, duration);
+    animateTo({ k, x: area.x + (area.w - room) / 2 - cx * k, y: area.y + area.h / 2 - cy * k }, duration);
   }
 
   function flyTo(id, { duration = 500 } = {}) {
@@ -775,6 +903,13 @@ export function createMap(container, { onSelect, insets = () => ({ top: 0, right
 
   return {
     setData,
+    /** 'network' or 'plateau': the same map, drawn as a network or as a landscape. */
+    setMode,
+    get mode() {
+      return mode;
+    },
+    /** The generated landscape (plateau layer), for tests and debugging. */
+    landscape: () => plateau.data(),
     /** Shows or hides the whole reference layer. */
     setRefsVisible(on) {
       svg.classList.toggle('refs-hidden', !on);

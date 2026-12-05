@@ -2234,6 +2234,633 @@ select {
 }
 .legend.no-refs .lg-ref,
 .legend.refs-off .lg-ref,
-.legend.has-selection .lg-ref {
+.legend.has-selection .lg-ref,
+.legend.no-refs .lg-ref-pl,
+.legend.refs-off .lg-ref-pl,
+.legend.has-selection .lg-ref-pl {
+  display: none !important;
+}
+
+/* ---------- the plateau layer: the same map as a landscape ---------- */
+
+:root {
+  --pl-low: #dbe8b5; /* valley floor */
+  --pl-low-dot: rgba(96, 128, 52, 0.18);
+  --pl-grass: #8fd65a;
+  --pl-grass-2: #a8e576;
+  --pl-rim: #5d9c38;
+  --pl-tuft: #4f8f2e;
+  --pl-cliff: #c4955f;
+  --pl-cliff-line: #8e6339;
+  --pl-rock: #98a2b4;
+  --pl-rock-back: #aab2c1;
+  --pl-rock-light: #c9cfda;
+  --pl-rock-line: #4d4f52;
+  --pl-snow: #ffffff;
+  --pl-hill: #a9d67a;
+  --pl-hill-line: #6f9e45;
+  --pl-path: #a67a4c;
+  --pl-water: #6fc6ec;
+  --pl-water-bank: #3d8fc2;
+  --pl-ripple: #effaff;
+  --pl-wall: #f7efde;
+  --pl-roof-0: #c9553e;
+  --pl-roof-1: #7c4d2c;
+  --pl-roof-2: #4f6e91;
+  --pl-barn: #b9452f;
+  --pl-tree: #4e9a39;
+  --pl-ground: rgba(150, 120, 70, 0.22);
+  --pl-wool: #ffffff;
+  --pl-hide: #fbf8f1;
+  --pl-spot: #2d2a26;
+  --pl-face: #3a332c;
+  --pl-banner: #fff8e4;
+  --pl-banner-line: #8a6a3e;
+  --pl-stone: #ddd5c3;
+  --pl-stone-dark: #9b927e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --pl-low: #1b2826;
+    --pl-low-dot: rgba(160, 200, 150, 0.08);
+    --pl-grass: #3c7b45;
+    --pl-grass-2: #478a4f;
+    --pl-rim: #295a33;
+    --pl-tuft: #2c5f36;
+    --pl-cliff: #4c3c2c;
+    --pl-cliff-line: #2f251b;
+    --pl-rock: #4a5466;
+    --pl-rock-back: #3f4858;
+    --pl-rock-light: #5f6b80;
+    --pl-rock-line: #0d0f12;
+    --pl-snow: #cdd9ea;
+    --pl-hill: #35643d;
+    --pl-hill-line: #234a2b;
+    --pl-path: #9a8560;
+    --pl-water: #2e6f9e;
+    --pl-water-bank: #1c4b6e;
+    --pl-ripple: #9ccbea;
+    --pl-wall: #c9c1b0;
+    --pl-roof-0: #8c3d2e;
+    --pl-roof-1: #5a3a24;
+    --pl-roof-2: #3b5370;
+    --pl-barn: #7e3325;
+    --pl-tree: #2f5f2b;
+    --pl-ground: rgba(0, 0, 0, 0.25);
+    --pl-wool: #e6e6e2;
+    --pl-hide: #dcd8cf;
+    --pl-spot: #121110;
+    --pl-face: #2a241f;
+    --pl-banner: #24251f;
+    --pl-banner-line: #8a7a5a;
+    --pl-stone: #77715f;
+    --pl-stone-dark: #4c473b;
+  }
+}
+:root[data-theme='dark'] {
+  --pl-low: #1b2826;
+  --pl-low-dot: rgba(160, 200, 150, 0.08);
+  --pl-grass: #3c7b45;
+  --pl-grass-2: #478a4f;
+  --pl-rim: #295a33;
+  --pl-tuft: #2c5f36;
+  --pl-cliff: #4c3c2c;
+  --pl-cliff-line: #2f251b;
+  --pl-rock: #4a5466;
+  --pl-rock-back: #3f4858;
+  --pl-rock-light: #5f6b80;
+  --pl-rock-line: #0d0f12;
+  --pl-snow: #cdd9ea;
+  --pl-hill: #35643d;
+  --pl-hill-line: #234a2b;
+  --pl-path: #9a8560;
+  --pl-water: #2e6f9e;
+  --pl-water-bank: #1c4b6e;
+  --pl-ripple: #9ccbea;
+  --pl-wall: #c9c1b0;
+  --pl-roof-0: #8c3d2e;
+  --pl-roof-1: #5a3a24;
+  --pl-roof-2: #3b5370;
+  --pl-barn: #7e3325;
+  --pl-tree: #2f5f2b;
+  --pl-ground: rgba(0, 0, 0, 0.25);
+  --pl-wool: #e6e6e2;
+  --pl-hide: #dcd8cf;
+  --pl-spot: #121110;
+  --pl-face: #2a241f;
+  --pl-banner: #24251f;
+  --pl-banner-line: #8a7a5a;
+  --pl-stone: #77715f;
+  --pl-stone-dark: #4c473b;
+}
+
+/* Which layer is showing. */
+.map.layer-network .ground,
+.map.layer-network .rivers,
+.map.layer-network .mountains,
+.map.layer-network .trails,
+.map.layer-network .village,
+.map.layer-network .plateau-hit,
+.map.layer-plateau .edges,
+.map.layer-plateau .ref-mark,
+.map.layer-plateau .ref-fold,
+.map.layer-plateau .node-hit,
+.map.layer-plateau .node-halo,
+.map.layer-plateau .node-ring,
+.map.layer-plateau .node-dot {
   display: none;
+}
+
+.map-wrap.mode-plateau {
+  background-color: var(--pl-low);
+  background-image: radial-gradient(circle at 1px 1px, var(--pl-low-dot) 1.2px, transparent 1.6px);
+}
+
+.plateau-hit {
+  fill: transparent;
+}
+
+/* Plateaus: high grassland with a soft meadow skirt, nestled among the mountains. */
+.skirt {
+  fill: color-mix(in srgb, var(--pl-grass) 45%, var(--pl-low));
+}
+.grass {
+  fill: var(--pl-grass);
+}
+.grass-patch {
+  fill: var(--pl-grass-2);
+}
+.tufts {
+  fill: none;
+  stroke: var(--pl-tuft);
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+  opacity: 0.75;
+}
+.rim {
+  fill: none;
+  stroke: var(--pl-rim);
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+.plateau {
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+.plateau.is-selected .rim {
+  stroke: var(--accent);
+  stroke-width: 5;
+}
+.plateau.is-up .rim {
+  stroke: var(--up);
+  stroke-width: 3.5;
+}
+.plateau.is-down .rim {
+  stroke: var(--down);
+  stroke-width: 3.5;
+}
+.plateau.is-up.is-down .rim {
+  stroke: var(--up);
+  stroke-dasharray: 6 4;
+  stroke-width: 3.5;
+}
+.plateau.is-faded {
+  opacity: 0.55;
+  filter: saturate(0.25);
+}
+
+/* Grazing animals. */
+.animal .wool {
+  fill: var(--pl-wool);
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.35;
+}
+.animal .hide {
+  fill: var(--pl-hide);
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.35;
+}
+.animal .spot {
+  fill: var(--pl-spot);
+}
+.animal .face {
+  fill: var(--pl-face);
+}
+.animal .cow-face {
+  fill: var(--pl-spot);
+}
+.animal .legs {
+  stroke: var(--pl-face);
+  stroke-width: 0.5;
+  stroke-linecap: round;
+}
+.animal .head {
+  transform-box: fill-box;
+  transform-origin: 0% 0%;
+  animation: graze 6s ease-in-out infinite;
+}
+@keyframes graze {
+  0%,
+  55%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  65%,
+  90% {
+    transform: translate(0.3px, 0.9px) rotate(22deg);
+  }
+}
+.map.detail-far .herd {
+  display: none;
+}
+
+/* Footpaths along the valley floors, with travellers drifting the way ideas flow. */
+.trail-line {
+  fill: none;
+  stroke: var(--pl-path);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 4.4;
+  opacity: 0.9;
+}
+.trail-travellers {
+  fill: none;
+  stroke: var(--pl-cliff-line);
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 25.9;
+  animation: flow 4s linear infinite;
+  opacity: 0.6;
+}
+.trail.is-up .trail-line,
+.trail.is-up .trail-travellers {
+  stroke: var(--up);
+  opacity: 1;
+}
+.trail.is-down .trail-line,
+.trail.is-down .trail-travellers {
+  stroke: var(--down);
+  opacity: 1;
+}
+.trail.is-up .trail-line,
+.trail.is-down .trail-line {
+  stroke-width: 2.4;
+  stroke-dasharray: 0.1 3.6;
+}
+.trail.is-faded {
+  opacity: 0.35;
+}
+
+/* Rivers: along the long valleys, widening downstream. */
+.river-water {
+  fill: var(--pl-water);
+  stroke: var(--pl-water-bank);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.river-ripples {
+  fill: none;
+  stroke: var(--pl-ripple);
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-dasharray: 2.5 9;
+  animation: ripple 3s linear infinite;
+  opacity: 0.85;
+}
+@keyframes ripple {
+  to {
+    stroke-dashoffset: -23;
+  }
+}
+
+/* Stone arch bridges where footpaths cross rivers. */
+.bridge-shadow {
+  fill: var(--pl-water-bank);
+  opacity: 0.45;
+}
+.bridge-stone {
+  fill: var(--pl-stone);
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+}
+.bridge-arch {
+  fill: var(--pl-water);
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.5;
+}
+.bridge-joints {
+  fill: none;
+  stroke: var(--pl-stone-dark);
+  stroke-width: 0.45;
+  stroke-linecap: round;
+}
+.bridge-parapet {
+  fill: none;
+  stroke: var(--pl-stone-dark);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}
+.trail.is-up .bridge-parapet {
+  stroke: var(--up);
+}
+.trail.is-down .bridge-parapet {
+  stroke: var(--down);
+}
+
+/* Mountains and foothills. */
+.rock-front {
+  fill: var(--pl-rock);
+}
+/* Three rock tones: blue-grey, warm grey, a hint of heather. */
+.mtn.tone-1 .rock-front {
+  fill: color-mix(in srgb, var(--pl-rock) 78%, var(--pl-cliff));
+}
+.mtn.tone-1 .rock-light {
+  fill: color-mix(in srgb, var(--pl-rock-light) 80%, var(--pl-cliff));
+}
+.mtn.tone-2 .rock-front {
+  fill: color-mix(in srgb, var(--pl-rock) 85%, #8e6aa8);
+}
+.rock-back {
+  fill: var(--pl-rock-back);
+}
+.rock-light {
+  fill: var(--pl-rock-light);
+}
+.rock-line {
+  fill: none;
+  stroke: var(--pl-rock-line);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.snow {
+  fill: var(--pl-snow);
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.hill-body {
+  fill: var(--pl-hill);
+  stroke: var(--pl-hill-line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.hill-shine {
+  fill: none;
+  stroke: var(--pl-grass-2);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+.mountains,
+.trails,
+.rivers {
+  transition: opacity 0.15s ease;
+}
+.map.landscape-moving .mountains {
+  opacity: 0.25;
+}
+.map.landscape-moving .trails,
+.map.landscape-moving .rivers {
+  opacity: 0;
+}
+
+/* Villages (references). */
+.village-ground {
+  fill: var(--pl-ground);
+}
+.village .wall {
+  fill: var(--pl-wall);
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.35;
+}
+.village .roof {
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.35;
+  stroke-linejoin: round;
+}
+.village .roof-0 {
+  fill: var(--pl-roof-0);
+}
+.village .roof-1 {
+  fill: var(--pl-roof-1);
+}
+.village .roof-2 {
+  fill: var(--pl-roof-2);
+}
+.village .door {
+  fill: var(--pl-face);
+}
+.village .barn-wall {
+  fill: var(--pl-barn);
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.35;
+}
+.village .barn-roof {
+  fill: var(--pl-roof-1);
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.35;
+}
+.village .barn-door {
+  fill: none;
+  stroke: var(--pl-wall);
+  stroke-width: 0.35;
+}
+.village .flag {
+  fill: var(--pl-roof-0);
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.3;
+}
+.village .sails path {
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.6;
+  stroke-linecap: round;
+}
+.village .sails {
+  animation: spin 9s linear infinite;
+  transform-box: view-box;
+  transform-origin: 0 0;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.village .trunk {
+  stroke: var(--pl-roof-1);
+  stroke-width: 0.7;
+}
+.village .tree-top {
+  fill: var(--pl-tree);
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.3;
+}
+.map.layer-plateau .ref:hover .village-ground,
+.map.layer-plateau .ref.is-pulse .village-ground {
+  fill: var(--accent);
+}
+.map.layer-plateau .ref.is-active .village-ground {
+  fill: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.map.layer-plateau .ref-hit {
+  r: 13px;
+}
+.map.layer-plateau .ref-num {
+  translate: 6px -6px;
+}
+.map.layer-plateau .ref-link {
+  stroke: var(--pl-path);
+  stroke-opacity: 0.8;
+  stroke-dasharray: 0.1 3.4;
+  stroke-linecap: round;
+  stroke-width: 1.2;
+}
+
+/* Names on banners across the plateaus. */
+.map.layer-plateau .node-mark {
+  display: block;
+  fill: var(--pl-banner);
+  stroke: var(--pl-banner-line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.94;
+  transform: none;
+}
+.map.layer-plateau .node.label-hidden .node-mark {
+  display: none;
+}
+.map.layer-plateau .node.label-hidden:hover .node-mark,
+.map.layer-plateau .node.label-hidden.is-focus .node-mark {
+  display: block;
+}
+.map.layer-plateau .node-label {
+  stroke: none;
+  font-style: italic;
+}
+.map.layer-plateau .node.is-selected .node-mark {
+  fill: var(--accent);
+}
+.map.layer-plateau .node.is-focus .node-mark,
+.map.layer-plateau .node:focus-visible .node-mark {
+  stroke: var(--focus);
+  stroke-width: 2;
+}
+.map.layer-plateau .node.is-faded {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animal .head,
+  .river-ripples,
+  .village .sails {
+    animation: none;
+  }
+  .trail-travellers {
+    display: none;
+  }
+}
+
+/* The Plateau / Network switch. */
+.layer-toggle {
+  position: fixed;
+  z-index: 11;
+  right: calc(var(--gutter) + var(--inset-right));
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--inset-bottom));
+  display: flex;
+  border: 1px solid var(--ink);
+  background: var(--panel);
+  box-shadow: var(--lift);
+}
+.layer-toggle button {
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: 500 12.5px var(--mono);
+  cursor: pointer;
+}
+.layer-toggle button + button {
+  border-left: 1px solid var(--rule-strong);
+}
+.layer-toggle button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.layer-toggle .lt-mark {
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+@media (max-width: 759px) {
+  .layer-toggle {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--tap) + 10px);
+  }
+  /* Phones: just the marks (▲ / ○); the names stay for screen readers. */
+  .layer-toggle button {
+    min-width: var(--tap);
+    padding: 0 12px;
+    font-size: 15px;
+  }
+  .layer-toggle .lt-mark {
+    margin: 0;
+  }
+  .layer-toggle .lt-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .drawer-open .layer-toggle {
+    display: none;
+  }
+}
+
+/* Key entries for each layer. */
+.lg-plateau-only {
+  display: none;
+}
+.legend.mode-plateau .lg-network-only {
+  display: none !important;
+}
+.legend.mode-plateau .lg-plateau-only {
+  display: inline-flex;
+}
+.legend.mode-plateau.has-selection .lg-plateau-only.lg-plain {
+  display: none;
+}
+.lg-pl-grass {
+  fill: var(--pl-grass);
+  stroke: var(--pl-rim);
+}
+.lg-pl-cliff {
+  fill: var(--pl-cliff);
+  stroke: var(--pl-cliff-line);
+}
+.lg-pl-path {
+  fill: none;
+  stroke: var(--pl-path);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 3.6;
+}
+.lg-pl-water {
+  fill: none;
+  stroke: var(--pl-water);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.lg-pl-wall {
+  fill: var(--pl-wall);
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.6;
+}
+.lg-pl-roof {
+  fill: var(--pl-roof-0);
+  stroke: var(--pl-rock-line);
+  stroke-width: 0.6;
 }
