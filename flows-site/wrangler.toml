@@ -10,11 +10,11 @@ pages_build_output_dir = "./public"
 [[d1_databases]]
 binding = "DB"
 database_name = "thought-flows"
-database_id = "00000000-0000-0000-0000-000000000000"   # <-- EDIT: your D1 database ID
+database_id = "20e6da71-803d-4553-aa29-56283bce68c3"   # <-- EDIT: your D1 database ID
 
 [vars]
 SITE_NAME = "Thought Flows"
-TURNSTILE_SITE_KEY = "1x00000000000000000000AA"          # <-- EDIT: your Turnstile site key (this one is Cloudflare's test key)
+TURNSTILE_SITE_KEY = "0x4AAAAAAGhKLGe3qqnqZBpg"          # <-- EDIT: your Turnstile site key
 # Mixed into every signature. Set once and never change it, or every existing mark changes.
 SITE_SALT = "thought-flows:v1"
 # "false" closes the public submit form (the admin can still publish).
