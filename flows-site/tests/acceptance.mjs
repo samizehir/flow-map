@@ -1,6 +1,6 @@
 // End-to-end acceptance checks from the brief, run against `npm run dev`.
 //
-//   npm run setup && npm run dev          (in one terminal, on a fresh .wrangler state)
+//   npm run setup && npm run dev:fake-translator   (in one terminal, on a fresh .wrangler state)
 //   npm run test:e2e                      (in another; needs Playwright + Chromium)
 //
 // Screenshots go to $SHOTS (default: ./test-results).
@@ -1169,6 +1169,62 @@ try {
   // Put the map back as it was.
   const back1 = await adminPost('/api/admin/map', { ...renamed.body, themes: [{ id: 'th0cities', name: 'cities' }, { id: 'th0maps', name: 'maps' }] }, 'PUT');
   await adminPost('/api/admin/map', { rev: back1.body.rev, autoRivers: true, themes: [], rivers: [], positions: {} }, 'PUT');
+
+  // ---------------------------------------------------------------- 16. English and Turkish
+  // The dev server runs with TRANSLATOR=fake: "translations" are the text marked TR·.
+  const cfg = (await json('/api/config')).body;
+  check('The site is called Pondering on Plateaus, and says it can translate', cfg.siteName === 'Pondering on Plateaus' && cfg.translation === true && cfg.languages.join() === 'en,tr', JSON.stringify([cfg.siteName, cfg.translation]));
+  const lctx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+  const lp = await lctx.newPage();
+  watch(lp, 'languages');
+  await lp.goto(`${BASE}/`);
+  await lp.waitForSelector('.node');
+  check('English by default, under the new name', (await lp.getAttribute('html', 'lang')) === 'en' && (await lp.title()) === 'Pondering on Plateaus' && (await lp.textContent('#site-title')).trim() === 'Pondering on Plateaus');
+  const switchBox = await lp.locator('.lang-toggle').boundingBox();
+  check('The language switch sits at the top right', switchBox && switchBox.x > 1000 && switchBox.y < 60, JSON.stringify(switchBox));
+  await Promise.all([lp.waitForNavigation(), lp.click('.lang-toggle')]);
+  await lp.waitForSelector('.node');
+  check('The switch turns the page Turkish, title included', (await lp.getAttribute('html', 'lang')) === 'tr' && (await lp.title()) === 'Yaylalarda Düşünceler' && (await lp.textContent('#site-title')).trim() === 'Yaylalarda Düşünceler', await lp.title());
+  const trNav = await lp.$$eval('.topnav > *', (els) => els.map((e) => e.textContent.trim()));
+  const trBits = await lp.evaluate(() => [document.querySelector('#search').placeholder, document.querySelector('#filter-button').textContent.trim(), document.querySelector('.legend-toggle, .legend summary, [aria-controls="legend-body"]')?.textContent.trim() || '']);
+  check('The top bar, search and key speak Turkish', trNav.includes('Gönder') && trNav.includes('Hakkında') && /Bir yazı/.test(trBits[0]) && trBits[1].startsWith('Süz') && trBits[2] === 'Lejant', JSON.stringify([trNav, trBits]));
+  const trLabels = await lp.$$eval('.node-label', (els) => els.map((e) => e.textContent));
+  check('Piece titles on the map come translated', trLabels.length > 0 && trLabels.every((t) => t.startsWith('TR·')), trLabels.slice(0, 3).join(' | '));
+  await lp.fill('#search', 'Follow the actors');
+  await lp.waitForSelector('#search-results:not([hidden]) li');
+  check('Search still finds a piece by its original title', (await lp.textContent('#search-results')).includes('TR·Follow the actors'));
+  await lp.fill('#search', '');
+  await lp.goto(`${BASE}/a/sample0001`);
+  await lp.waitForSelector('.original-lang .ol-toggle');
+  const trTitle = await lp.textContent('.reader-title');
+  const trLine = await lp.textContent('.original-lang');
+  const filedThen = await lp.evaluate(() => document.querySelector('.filed').nextElementSibling?.className);
+  check('A piece opens translated, title and body', trTitle.startsWith('TR·') && (await lp.textContent('.prose')).includes('TR·'), trTitle);
+  check('After "filed under", the piece says it was first published in English', filedThen === 'original-lang' && trLine.includes('İlk olarak İngilizce yayımlandı.') && trLine.includes('Makine çevirisi'), trLine);
+  check('Tags show translated labels', (await lp.textContent('.filed')).includes('tr·'));
+  await lp.click('.ol-toggle');
+  check('"Show the original" brings back the text as written', !(await lp.textContent('.reader-title')).startsWith('TR·') && (await lp.getAttribute('.ol-toggle', 'aria-pressed')) === 'true');
+  await lp.click('.ol-toggle');
+  check('…and back to the translation', (await lp.textContent('.reader-title')).startsWith('TR·'));
+  await lp.goto(`${BASE}/submit`);
+  await lp.waitForSelector('select[name=lang]');
+  check('The form speaks Turkish and asks which language the piece is in', (await lp.textContent('.form-title')) === 'Bir yazı gönderin' && (await lp.inputValue('select[name=lang]')) === 'tr');
+  // A Turkish piece, published by the admin, reads translated in English.
+  const trPiece = await adminPost('/api/articles', { title: 'Yaylada bir gün', pen_name: 'Ayşe', body: 'Sabah erkenden yola çıktık.', tags: ['yayla'], lang: 'tr' });
+  check('A piece can be published as Turkish', trPiece.status === 201 && trPiece.body.status === 'published', JSON.stringify(trPiece.body).slice(0, 120));
+  const enView = (await json(`/api/articles/${trPiece.body.id}?lang=en`)).body;
+  const trView = (await json(`/api/articles/${trPiece.body.id}?lang=tr`)).body;
+  check('…English readers get it translated, Turkish readers as written', enView.title === 'EN·Yaylada bir gün' && enView.original.title === 'Yaylada bir gün' && trView.title === 'Yaylada bir gün' && !trView.translated, JSON.stringify([enView.title, trView.title]));
+  await lp.goto(`${BASE}/about`);
+  check('The About page is in Turkish, and says pieces are machine-translated', (await lp.textContent('main h1:visible')) === 'Hakkında' && (await lp.textContent('main')).includes('Workers AI') && !(await lp.isVisible('.i18n-block[lang=en]')));
+  await lp.goto(`${BASE}/8bit/`);
+  await lp.waitForSelector('.node, .plateau');
+  check('The 8-bit look keeps the language', (await lp.getAttribute('html', 'lang')) === 'tr' && (await lp.textContent('#site-title')).trim() === 'Yaylalarda Düşünceler');
+  await Promise.all([lp.waitForNavigation(), lp.click('.lang-toggle')]);
+  check('…and switches back to English', (await lp.getAttribute('html', 'lang')) === 'en' && (await lp.textContent('#site-title')).trim() === 'Pondering on Plateaus');
+  await lp.screenshot({ path: `${SHOTS}/16-8bit-english.png` });
+  await lctx.close();
+  await adminPost(`/api/admin/${trPiece.body.id}`, null, 'DELETE');
 
   // ---------------------------------------------------------------- 10. rate limit (not stored in D1)
   let limited = false;

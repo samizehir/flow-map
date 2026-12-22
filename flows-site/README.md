@@ -1,4 +1,6 @@
-# Thought Flows
+# Pondering on Plateaus
+
+*Yaylalarda Düşünceler* in Turkish.
 
 A free, publicly hosted writing site where the home page **is** a network map.
 Every article is a circle; every arrow is an idea carried from one piece into
@@ -19,10 +21,11 @@ blue, everything downstream orange, related ideas green, and the rest fades.
 - **Themes and their rivers.** You keep a list of themes; writers can pick them as tags. In the map editor you paint a river for a theme, named after it, and pieces with that theme settle in its valley. The map's own rivers can stay or be switched off.
 - **Two looks.** Classic, or 8-bit pixel art; a switch in the top bar flips between them and remembers the choice.
 - **What you've read fades.** On a reader's map, the names of pieces they have read to the end fade (the plateaus keep their colour), so what's left to read stands out.
+- **English and Turkish.** An **EN / TR** switch at the top right turns every word on the page into the other language (titles, buttons, the key, the shepherd panel, the form, the About page) and is remembered in the browser. Writers say which language a piece is written in; readers of the other language get it **machine-translated** (title, summary, body, tags, notes) by Cloudflare Workers AI, with a button to show the original. Every piece says which language it was first published in, after its tags.
 - **Day and night by the reader's clock.** Day 07:00–19:00, night otherwise, on the reader's device; the Night/Day button switches until the next change.
 - **Private by design.** No IP addresses, user agents, cookies, analytics or third-party fonts. It works in Tor Browser.
 
-It runs entirely on Cloudflare's free tier: Pages (hosting), Pages Functions (API), D1 (database) and Turnstile (spam check).
+It runs entirely on Cloudflare's free tier: Pages (hosting), Pages Functions (API), D1 (database), Turnstile (spam check) and Workers AI (translation).
 
 ---
 
@@ -53,7 +56,7 @@ contents of [`schema.sql`](schema.sql).)
 ### 3. Create the spam check (Turnstile)
 
 1. In the dashboard, open **Turnstile** and click **Add widget**.
-2. Name it `Thought Flows`. Under **Hostnames**, add `thought-flows.pages.dev`
+2. Name it after your site (for example `Pondering on Plateaus`). Under **Hostnames**, add `thought-flows.pages.dev`
    (if you pick a different project name in step 5, use that name instead; you can edit hostnames later).
    While you're testing, also add `localhost`.
 3. Widget mode: **Managed**. Click **Create**.
@@ -64,9 +67,13 @@ contents of [`schema.sql`](schema.sql).)
 1. On GitHub, open [`flows-site/wrangler.toml`](wrangler.toml) and click the **pencil icon** (Edit).
 2. Replace `00000000-0000-0000-0000-000000000000` with your **Database ID** from step 2.
 3. Replace `1x00000000000000000000AA` with your Turnstile **Site Key** from step 3.
-4. Click **Commit changes**.
+4. Do the same in the `[env.production]` part further down (it repeats them for the live site).
+5. Click **Commit changes**.
 
 Nothing secret goes in this file: both values are safe to be public.
+The `[env.production.ai]` block there turns on Workers AI for the live site, which
+translates pieces between English and Turkish: there is nothing to set up, it is
+part of every Cloudflare account (with a free daily allowance).
 
 ### 5. Create the Pages project from this repository
 
@@ -114,7 +121,8 @@ go live at once and the map flies to them.
 - **Custom domain:** Pages project → **Custom domains → Set up a custom domain**. Add the new hostname to your Turnstile widget too. No code changes.
 - **Stricter rate limiting:** by default, submission counters live in each server's memory. For shared counters, create a KV namespace (**Storage & Databases → KV**), then uncomment the `[[kv_namespaces]]` block in `wrangler.toml` with its ID, binding name `RATE_LIMIT`.
 - **Close submissions** temporarily: set `SUBMISSIONS_OPEN = "false"` in `wrangler.toml`.
-- **Rename the site:** change `SITE_NAME` in `wrangler.toml`. The static About page also says "Thought Flows" in `public/about.html`.
+- **Rename the site:** change `SITE_NAME` in both `[vars]` blocks of `wrangler.toml`. The pages also carry the name in their `<title>` and top bar (`public/index.html`, `about.html`, `admin.html` and the `8bit/` copies), and the Turkish name is in `public/js/i18n-tr.js` (`'Pondering on Plateaus': 'Yaylalarda Düşünceler'`).
+- **No translation:** delete the `[env.production.ai]` block. Pieces then show as written, with a note saying they aren't translated; the interface still switches language.
 
 ---
 
@@ -126,8 +134,9 @@ go live at once and the map flies to them.
 | Readers | **Read on** (end of a piece) | The pieces connected to this one, grouped Critique, Comment, Builds on, Related ideas. In each group, pieces responding to this one come before the ones it responds to; each says which way (↳ / ↰), who wrote it and the "how" note. Click one to read it. |
 | Readers | scroll rail (right of a piece) | The reader's shepherd walks down it as they scroll; drag it or click it to jump. The "+1" and animal at the bottom light up on reaching the end, as the map's counter shows "+1". Faster than 333 words a minute, the animal blinks and waits until enough reading time has passed. |
 | Readers | **shepherd panel** (top right of the map) | The username once logged in, and the herd count. Opens to show the herd by kind (each animal "×n"), create a shepherd (username + passphrase, 8+ characters) or log in on another device, choose the hat (straw, felt, flat cap, woolly, none) and the hat, tunic and cloak colours, log out, delete the shepherd, or start a new herd. |
+| Readers | **EN / TR** (top right) | Switches the whole page between English and Turkish, remembered in the browser (`localStorage` `tf-lang`; a link can carry `?lang=tr`). Pieces in the other language arrive machine-translated: the line under the tags says "Originally published in English. · Machine translation. Show the original", and the button swaps in the original text (title, summary, body, notes) and back. The first Turkish visit after a new piece is published may show some titles in English for a few seconds while they are translated; the map fills them in. |
 | Readers | `/a/<id>` | A link to one piece; the map opens with it selected. **Copy link** in the reader gives you this. |
-| Writers | `/submit` | Title, pen name, optional passphrase (or "Signing as …" when logged in), summary, tags, **Connections** ("Add +": a type of connection and a piece found with the map's search, plus an optional "how" note), references (title + https:// address or DOI + optional note), Markdown body with preview, or a link to where the piece lives. The site's **themes** appear as buttons under the tags: pressing one adds it as a tag (or takes it off). |
+| Writers | `/submit` | Title, **Written in** (English or Turkish; starts at the language the page is in), pen name, optional passphrase (or "Signing as …" when logged in), summary, tags, **Connections** ("Add +": a type of connection and a piece found with the map's search, plus an optional "how" note), references (title + https:// address or DOI + optional note), Markdown body with preview, or a link to where the piece lives. The site's **themes** appear as buttons under the tags: pressing one adds it as a tag (or takes it off). |
 | Readers | Plateau / Network switch | Bottom right (▲ / ○ on phones). Both layers share positions, search, filters, selection and links. |
 | Readers | reference marks | Hover a small square on the map to see the source and who cites it; click to open it in a new tab (on a phone, tap for the card). In a piece, `[1]` links open the reference, and the numbered list at the end has them all. **Filter → Layers** hides the marks. |
 | Authors | reader → **Edit or withdraw** | Logged in as the shepherd who signed the piece, nothing to enter; otherwise the pen name's passphrase. Proposes an edit (goes to the admin) or withdraws the piece (immediate). |
@@ -153,6 +162,10 @@ flows-site/
 │   │   ├── words.js        word counts (shared with the server)
 │   │   ├── theme.js        day / night by the device's clock, with a switch until the next change
 │   │   ├── look.js         the classic / 8-bit switch, remembered in the browser
+│   │   ├── lang.js         the English / Turkish switch, remembered in the browser (sets <html lang> first)
+│   │   ├── i18n.js         t(): the site's own words in the page's language; dates; translatePage() for static HTML
+│   │   ├── i18n-tr.js      the Turkish for every interface string (a unit test checks none is missing)
+│   │   ├── page.js         the About pages' header in the page's language
 │   │   ├── terrain.js      the plateau layer's landscape as geometry: plateaus, paths, rivers, mountains (unit-tested)
 │   │   ├── plateau.js      drawing the landscape: plateaus, animals, villages, bridges, rivers, mountains
 │   │   ├── layout.js       force simulation (d3-force) and its parameters
@@ -174,7 +187,7 @@ flows-site/
 │   ├── fonts/              Source Serif 4 and IBM Plex Mono, self-hosted
 │   └── _headers            CSP and privacy headers
 ├── functions/api/          Cloudflare Pages Functions (the API)
-├── lib/                    server code shared by the functions
+├── lib/                    server code shared by the functions (translate.js: machine translation and its cache)
 ├── schema.sql              generated from lib/schema.js
 ├── wrangler.toml
 └── tests/                  unit tests + end-to-end acceptance script
@@ -184,9 +197,9 @@ flows-site/
 
 | Method & path | Who | Does |
 |---|---|---|
-| `GET /api/config` | public | Site name, Turnstile site key, signature salt, limits. |
-| `GET /api/graph` | public | Published articles (no bodies, with their `words`), the flows between them, the reference layer: `sources` (id, title, url, kind) and `citations` (article, source, n), and the admin's `map` (themes, painted rivers, placed pieces, `autoRivers`). Cached 60 s. |
-| `GET /api/articles/:id` | public | One published article with its body, the flows it declared and its `references`. |
+| `GET /api/config` | public | Site name, Turnstile site key, signature salt, limits, `languages` and whether `translation` is available. |
+| `GET /api/graph` | public | Published articles (no bodies, with their `words`), the flows between them, the reference layer: `sources` (id, title, url, kind) and `citations` (article, source, n), and the admin's `map` (themes, painted rivers, placed pieces, `autoRivers`). Cached 60 s. With `?lang=en` or `?lang=tr`: titles, summaries and notes of pieces written in the other language are translated (originals in `original_title`, `original_summary`, `original_note`), and `labels: { tags, themes }` gives display names for tags and themes (their stored names stay, as the map groups by them). It waits up to 9 s for new translations; any still being made finish in the background and `translation.pending` counts them, so the page asks again. |
+| `GET /api/articles/:id` | public | One published article with its body, its `lang`, the flows it declared and its `references`. With `?lang=`, a piece in the other language comes translated (`translated: true`, `tag_labels`, the text as written under `original`). |
 | `POST /api/articles` | public + Turnstile | New submission → `pending`. With a valid `X-Admin-Key` → `published`, no Turnstile needed. 5/hour per connection. |
 | `PATCH /api/articles/:id` | author (passphrase) + Turnstile | Proposes an edit; waits for approval. |
 | `DELETE /api/articles/:id` | author (passphrase) + Turnstile | Withdraws the piece. |
@@ -395,6 +408,11 @@ always gives the same mark.
   next to every passphrase field ("note it down"), and are asked not to reuse one.
 - No cookies, analytics or third-party requests on reading pages; fonts and
   libraries are self-hosted. Turnstile loads only when a submit form opens.
+- Machine translation runs on the server, through the Workers AI binding on the
+  same Cloudflare account. Only the published text of pieces (and the admin's theme
+  names) is sent to it, never anything about readers; the About page says so.
+  Translations are kept in the `translations` table, keyed by a hash of the source
+  text, and deleted when their piece is edited or removed.
 - Everything from the API reaches the page through `textContent`, SVG labels included.
   Markdown is rendered with raw HTML escaped, then sanitised by DOMPurify. Only
   `https://` links survive (`rel="noopener nofollow ugc"`); images are not loaded
@@ -423,7 +441,9 @@ test token. A real site key never falls back.
 
 End-to-end acceptance checks (everything on the brief's checklist, in a real
 browser) need Playwright: `npm i -D playwright && npx playwright install chromium`,
-then with `npm run dev` running on a fresh state (`rm -rf .wrangler` first):
+then with `npm run dev:fake-translator` running on a fresh state (`rm -rf .wrangler` first).
+That is `npm run dev` with a stand-in translator that marks text instead of
+translating it (`TR·Follow the actors`), so the Turkish checks don't need Workers AI:
 
 ```sh
 npm run test:e2e
@@ -447,6 +467,32 @@ backend and keep the rest of the front end as it is.
 ---
 
 ## Notes and choices
+
+**Two languages.** The interface is written in English in the code; every string
+goes through `t()` (`public/js/i18n.js`), which looks it up in the Turkish table
+`public/js/i18n-tr.js` when the page is in Turkish. Static HTML is translated the
+same way at start (`translatePage()`); the About pages are written out in both
+languages and CSS shows the one matching `<html lang>`. `lang.js` runs first in the
+`<head>`, so nothing is drawn in the wrong language, and switching reloads the page
+on the same address. A unit test scans the code and pages and fails if a string has
+no Turkish. The admin page stays in English. The 8-bit look's pixel font draws the
+capital İ like a lower-case i, so `public/fonts/pixel-dotted-capital-i.woff2` (one
+glyph, made by `scripts/make-dotted-i.py`) stands in for that letter only.
+
+Pieces are translated on the server (`lib/translate.js`), only for pieces written in
+the other language, through Workers AI: Google's Gemma 3 (`@cf/google/gemma-3-12b-it`,
+trained on Turkish) first, then Meta's Llama models, then Meta's `m2m100`
+translation model as a last resort; set `TRANSLATE_MODEL` in `[env.production.vars]`
+to try another model first. Bodies are sent as Markdown in parts of about 3,200
+characters, with instructions to keep every mark, link and `[1]`-style citation;
+titles, summaries, tags and notes go in batches as JSON lists. Each result is kept in
+the `translations` table under a hash of (translator, languages, kind, text), so each
+text is translated once, and again only after an edit. A body is shown translated
+whole or not at all. Cited works keep their titles as published. The free Workers AI
+allowance (10,000 "neurons" a day) covers a few dozen long pieces a day; when it
+runs out, readers see the originals with a note until the next day, and the
+translations already made stay. Local development and preview deployments have no
+AI binding (wrangler can't run one offline), so pieces show as written there.
 
 **The 8-bit test version (`public/8bit/`).** A parallel copy that leaves the original's files alone. `public/8bit/index.html` and `about.html` load the original `/css/site.css` and then `/8bit/css/8bit.css`, which only overrides the look. The logic modules (`api`, `dom`, `graph`, `layout`, `terrain`, `reader`, `form`, `herd`, `outfit`, `sources`, `editor`, `words`, `theme`) are imported straight from `/js/`, so the map editor, themes, day/night and the reading pace work the same in both. Only the drawing modules are copied under `public/8bit/js/`: `pixels.js` (sprite and grid helpers), `plateau.js` (pixel plateaus with a darker rim, paths, rivers, painted rivers and their names, mountains, villages, bridges, animals), `shepherd.js` (the sprite shepherd), `map.js` (square tiles, pixel labels), and `app.js`, `rail.js`, `shepherd-panel.js` (base path `/8bit`, pixel sprites). `public/_redirects` serves `/8bit/a/*` and `/8bit/submit` from the 8-bit index page. The pixel and reading fonts are self-hosted in `public/fonts/` (OFL, see `PIXEL-FONTS-LICENSE.txt`). Delete `public/8bit/`, `public/_redirects`, `public/js/look.js` and the **8-bit** links (with their `look.js` script tags) in `public/index.html` and `about.html` to remove it; links the reader copies (and the form's messages) still use the canonical `/a/<id>` addresses, because `reader.js` and `form.js` are shared.
 

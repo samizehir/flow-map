@@ -1,4 +1,4 @@
-// GET    /api/articles/:id — one published article, body included.
+// GET    /api/articles/:id — one published article, body included (?lang= translates it).
 // PATCH  /api/articles/:id — the author proposes an edit (pen name + passphrase).
 // DELETE /api/articles/:id — the author withdraws the piece.
 //
@@ -14,11 +14,17 @@ import { HttpError, json, readJson, requireId } from '../../../lib/http.js';
 import { rateLimit } from '../../../lib/ratelimit.js';
 import { requireTurnstile } from '../../../lib/turnstile.js';
 import { validateArticle } from '../../../lib/validate.js';
+import { isLang, translateArticle } from '../../../lib/translate.js';
 
-export async function onRequestGet({ env, params }) {
-  const article = await getArticle(env.DB, requireId(params));
+// With ?lang=tr (or en), a piece written in the other language comes machine-translated,
+// with the original alongside (see lib/translate.js).
+export async function onRequestGet({ env, params, request }) {
+  let article = await getArticle(env.DB, requireId(params));
   if (!article) throw new HttpError(404, 'No such article.');
-  return json(article, { headers: { 'cache-control': 'public, max-age=60' } });
+  const lang = new URL(request.url).searchParams.get('lang');
+  if (isLang(lang)) article = await translateArticle(env, article, lang);
+  const failed = isLang(lang) && article.lang !== lang && !article.translated;
+  return json(article, { headers: { 'cache-control': failed ? 'no-store' : 'public, max-age=60' } });
 }
 
 /** Checks Turnstile, rate limit and the author's key; returns the stored article row. */

@@ -5,6 +5,7 @@
 // Drag the shepherd, or click anywhere on the rail, to jump.
 
 import { h, s, clear } from '/js/dom.js';
+import { t } from '/js/i18n.js';
 import { shepherdAvatar } from './shepherd.js';
 import { animalGlyph } from './plateau.js';
 
@@ -70,7 +71,8 @@ export function createRail({ drawer, body }) {
       goal.classList.remove('is-reached');
       goal.classList.toggle('is-owned', Boolean(owned));
       goalLabel.textContent = owned ? '✓' : '+1';
-      goal.title = owned ? `This piece’s ${kind} is already in your herd` : `Read to the end: +1 ${kind}`;
+      const name = t(kind);
+      goal.title = owned ? t('This piece’s {animal} is already in your herd', { animal: name }) : t('Read to the end: +1 {animal}', { animal: name });
       rail.hidden = false;
       requestAnimationFrame(place);
     },
@@ -89,7 +91,7 @@ export function createRail({ drawer, body }) {
     /** Reached the end faster than a reading pace: the animal waits for the time to catch up. */
     wait(on) {
       goal.classList.toggle('is-waiting', on);
-      if (on) goal.title = `The ${animalKind} joins readers going under 333 words a minute: stay a little longer`;
+      if (on) goal.title = t('The {animal} joins readers going under 333 words a minute: stay a little longer', { animal: t(animalKind) });
     },
     /** The end of the piece: the goal lights up (with "+1" if a new animal joined). */
     reach({ added }) {

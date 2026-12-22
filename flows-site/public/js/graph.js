@@ -332,12 +332,13 @@ export function search(articles, query, limit = 8) {
   if (!q) return [];
   const scored = [];
   for (const a of articles) {
-    const title = fold(a.title);
+    // A translated piece is found by its title in either language, and its tags too.
+    const titles = [a.title, a.original_title].filter(Boolean).map(fold);
     let score = -1;
-    if (title.startsWith(q)) score = 0;
-    else if (title.includes(q)) score = 1;
+    if (titles.some((title) => title.startsWith(q))) score = 0;
+    else if (titles.some((title) => title.includes(q))) score = 1;
     else if (fold(a.pen_name).includes(q)) score = 2;
-    else if ((a.tags || []).some((t) => fold(t).includes(q))) score = 3;
+    else if ([...(a.tags || []), ...(a.tag_labels || [])].some((t) => fold(t).includes(q))) score = 3;
     else if (a.signature && fold(a.signature).startsWith(q)) score = 4;
     if (score >= 0) scored.push({ a, score });
   }

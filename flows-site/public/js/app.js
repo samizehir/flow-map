@@ -9,6 +9,10 @@ import { mountArticleForm } from './form.js';
 import { animalFor, createHerd } from './herd.js';
 import { createShepherdPanel } from './shepherd-panel.js';
 import { createRail } from './rail.js';
+import { lang, t, tp, translatePage } from '/js/i18n.js';
+
+// The page's own words in the reader's language, before anything else is drawn.
+translatePage();
 
 const local = storage('localStorage');
 const mobile = window.matchMedia('(max-width: 759px)');
@@ -94,7 +98,7 @@ function openDrawer(kind) {
   state.drawer = kind;
   els.drawer.hidden = false;
   els.drawer.dataset.kind = kind;
-  els.drawer.setAttribute('aria-label', kind === 'reader' ? 'Reading panel' : 'Submission form');
+  els.drawer.setAttribute('aria-label', kind === 'reader' ? t('Reading panel') : t('Submission form'));
   document.body.classList.add('drawer-open');
   document.body.dataset.drawer = kind;
   syncInsets();
@@ -117,7 +121,7 @@ function closeDrawer({ push = true } = {}) {
   updateLegend();
   syncInsets();
   if (push && location.pathname !== '/') history.pushState(null, '', '/');
-  document.title = state.config?.siteName || 'Thought Flows';
+  document.title = siteName();
   if (wasSelected && state.returnFocus === wasSelected) map.focusNode(wasSelected);
 }
 
@@ -136,7 +140,7 @@ els.drawerExpand.addEventListener('click', () => {
   const expanded = els.drawer.classList.toggle('expanded');
   document.body.classList.toggle('drawer-expanded', expanded);
   els.drawerExpand.setAttribute('aria-expanded', String(expanded));
-  els.drawerExpand.setAttribute('aria-label', expanded ? 'Shrink panel' : 'Expand panel');
+  els.drawerExpand.setAttribute('aria-label', expanded ? t('Shrink panel') : t('Expand panel'));
   syncInsets();
 });
 mobile.addEventListener('change', syncInsets);
@@ -152,7 +156,7 @@ function select(id, { push = true, fly = true, retried = false } = {}) {
       refreshGraph({ animate: true }).then(() => select(id, { push, fly, retried: true }));
       return;
     }
-    notice('That piece isn’t on the map. It may be awaiting approval, or it was withdrawn.');
+    notice(t('That piece isn’t on the map. It may be awaiting approval, or it was withdrawn.'));
     if (location.pathname !== '/') history.replaceState(null, '', '/');
     return;
   }
@@ -178,12 +182,17 @@ function select(id, { push = true, fly = true, retried = false } = {}) {
     onReadOn: (next) => select(next),
     isRead: (other) => Boolean(herd?.hasRead(other)),
     onLoaded: () => readingLoaded(id),
+    tagLabel,
+    translation: Boolean(state.config?.translation),
+    onTitle: (title) => {
+      if (state.selected === id) document.title = `${title} · ${siteName()}`;
+    },
   });
   els.drawerBody.scrollTop = 0;
   heading.focus({ preventScroll: true });
   updateLegend();
   if (push && location.pathname !== `/a/${id}`) history.pushState({ id }, '', `/a/${id}`);
-  document.title = `${article.title} · ${state.config.siteName}`;
+  document.title = `${article.title} · ${siteName()}`;
   if (fly) requestAnimationFrame(() => map.flyToReader(id));
 }
 
@@ -263,7 +272,7 @@ function waitForPace(r) {
   if (r.scrolled && !r.warned) {
     r.warned = true;
     const wpm = Math.round(r.words / Math.max(readingMs(r) / 60000, 1 / 600));
-    notice(`That was about ${wpm.toLocaleString('en')} words a minute. An animal joins readers going slower than ${MAX_WPM}, so stay with this piece a little longer.`);
+    notice(t('That was about {wpm} words a minute. An animal joins readers going slower than {max}, so stay with this piece a little longer.', { wpm: wpm.toLocaleString(lang), max: MAX_WPM }));
   }
   if (r.paceTimer) return;
   r.paceTimer = setInterval(() => {
@@ -308,11 +317,12 @@ function openSubmit({ push = true } = {}) {
   els.drawerBody.scrollTop = 0;
   heading?.focus({ preventScroll: true });
   if (push && location.pathname !== '/submit') history.pushState(null, '', '/submit');
-  document.title = `Submit · ${state.config.siteName}`;
+  document.title = `${t('Submit')} · ${siteName()}`;
 }
 
 async function openAuthorEdit(article) {
   try {
+    // The author edits the piece as written, not a translation.
     const full = await api.article(article.id);
     openDrawer('form');
     rail.hide();
@@ -395,12 +405,12 @@ function renderResults() {
             },
           },
           h('span', { class: 'result-title', text: a.title }),
-          h('span', { class: 'result-meta' }, byline(a), a.tags?.length ? ` · ${a.tags.slice(0, 3).join(', ')}` : ''),
+          h('span', { class: 'result-meta' }, byline(a), a.tags?.length ? ` · ${a.tags.slice(0, 3).map(tagLabel).join(', ')}` : ''),
         ),
       ),
     );
   }
-  if (!found.length && els.search.value.trim()) els.results.append(h('li', { class: 'no-results', text: 'Nothing matches.' }));
+  if (!found.length && els.search.value.trim()) els.results.append(h('li', { class: 'no-results', text: t('Nothing matches.') }));
   els.results.hidden = !els.search.value.trim();
   els.search.setAttribute('aria-expanded', String(!els.results.hidden));
 }
@@ -469,20 +479,20 @@ function authorLabel(key) {
 function renderActiveFilters() {
   clear(els.activeFilters);
   const chips = [
-    ...[...state.filters.tags].map((t) => ({ kind: 'tags', value: t, label: t })),
+    ...[...state.filters.tags].map((tag) => ({ kind: 'tags', value: tag, label: tagLabel(tag) })),
     ...[...state.filters.authors].map((a) => ({ kind: 'authors', value: a, label: authorLabel(a) })),
   ];
   els.activeFilters.hidden = !chips.length;
   if (!chips.length) return;
-  els.activeFilters.append(h('span', { class: 'hint', text: 'Showing:' }));
+  els.activeFilters.append(h('span', { class: 'hint', text: t('Showing:') }));
   for (const c of chips) {
-    els.activeFilters.append(h('button', { type: 'button', class: 'chip chip-on', 'aria-label': `Remove filter ${c.label}`, onclick: () => setFilter(c.kind, c.value, false) }, c.label, h('span', { class: 'chip-x', 'aria-hidden': 'true', text: '×' })));
+    els.activeFilters.append(h('button', { type: 'button', class: 'chip chip-on', 'aria-label': t('Remove filter {label}', { label: c.label }), onclick: () => setFilter(c.kind, c.value, false) }, c.label, h('span', { class: 'chip-x', 'aria-hidden': 'true', text: '×' })));
   }
   els.activeFilters.append(
     h('button', {
       type: 'button',
       class: 'link-button',
-      text: 'Clear',
+      text: t('Clear'),
       onclick: () => {
         state.filters.tags.clear();
         state.filters.authors.clear();
@@ -496,12 +506,12 @@ function renderFilterPanel() {
   const focused = els.filterPanel.contains(document.activeElement) ? document.activeElement.dataset.key : null;
   clear(els.filterPanel);
   const group = (title, items) =>
-    h('div', { class: 'filter-group' }, h('h2', { text: title }), items.length ? h('div', { class: 'chips' }, items) : h('p', { class: 'hint', text: 'None yet.' }));
+    h('div', { class: 'filter-group' }, h('h2', { text: title }), items.length ? h('div', { class: 'chips' }, items) : h('p', { class: 'hint', text: t('None yet.') }));
   els.filterPanel.append(
     h(
       'div',
       { class: 'filter-group layer-switch' },
-      h('h2', { text: 'Layers' }),
+      h('h2', { text: t('Layers') }),
       h(
         'label',
         { class: 'switch' },
@@ -510,18 +520,18 @@ function renderFilterPanel() {
           return box;
         })(),
         h('span', { class: 'ref-glyph', 'aria-hidden': 'true' }),
-        h('span', { text: `References (${state.index?.sources.size || 0})` }),
-        h('span', { class: 'hint', text: ' sources the pieces cite, drawn small beside them' }),
+        h('span', { text: t('References ({n})', { n: state.index?.sources.size || 0 }) }),
+        h('span', { class: 'hint', text: ` ${t('sources the pieces cite, drawn small beside them')}` }),
       ),
     ),
     group(
-      'Tags',
+      t('Tags'),
       state.facets.tags.map(({ tag, count }) =>
-        h('button', { type: 'button', class: 'chip', dataset: { key: `t:${tag}` }, 'aria-pressed': String(state.filters.tags.has(tag)), onclick: () => setFilter('tags', tag) }, tag, h('span', { class: 'chip-count', text: String(count) })),
+        h('button', { type: 'button', class: 'chip', dataset: { key: `t:${tag}` }, 'aria-pressed': String(state.filters.tags.has(tag)), onclick: () => setFilter('tags', tag) }, tagLabel(tag), h('span', { class: 'chip-count', text: String(count) })),
       ),
     ),
     group(
-      'Authors',
+      t('Authors'),
       state.facets.authors.map((a) =>
         h('button', { type: 'button', class: 'chip', dataset: { key: `a:${a.key}` }, 'aria-pressed': String(state.filters.authors.has(a.key)), onclick: () => setFilter('authors', a.key) }, byline(a), h('span', { class: 'chip-count', text: String(a.count) })),
       ),
@@ -557,7 +567,7 @@ $('#zoom-fit').addEventListener('click', () => map.fit(state.matched?.size ? { i
 const currentTheme = () => document.documentElement.dataset.theme || 'light';
 function labelThemeToggle() {
   // The button names where it takes you: "Night" by day, "Day" by night.
-  els.themeToggle.textContent = currentTheme() === 'dark' ? 'Day' : 'Night';
+  els.themeToggle.textContent = currentTheme() === 'dark' ? t('Day') : t('Night');
 }
 els.themeToggle.addEventListener('click', () => {
   window.tfTheme?.toggle();
@@ -617,24 +627,42 @@ function setRefsVisible(on) {
 }
 
 /** The admin's themes: writers can pick them as tags (and their pieces settle by the theme's river). */
-const themeNames = () => (state.mapDoc?.themes || []).map((t) => t.name);
+const themeNames = () => (state.mapDoc?.themes || []).map((th) => th.name);
+
+// --- languages ------------------------------------------------------------------------
+
+/** The site's name in the reader's language. */
+const siteName = () => t(state.config?.siteName || 'Pondering on Plateaus');
+/** A tag's name in the reader's language (tags keep their own names underneath: filters and rivers use them). */
+const tagLabel = (tag) => state.labels?.tags?.[tag] || tag;
+// A map still being translated is looked at again shortly, a few times.
+let translationChecks = 0;
+function awaitTranslations(graph) {
+  if (!graph.translation?.pending || translationChecks >= 4) return;
+  translationChecks += 1;
+  setTimeout(() => refreshGraph({ animate: false }), 6000 * translationChecks);
+}
 
 function useGraph(graph, { animate = false } = {}) {
   const sources = graph.sources || [];
   const citations = graph.citations || [];
-  const signature = JSON.stringify([graph.articles.map((a) => [a.id, a.title, a.updated_at, a.tags, a.words]), graph.flows, sources, citations, graph.map?.rev]);
+  const signature = JSON.stringify([graph.articles.map((a) => [a.id, a.title, a.summary, a.updated_at, a.tags, a.words]), graph.flows, sources, citations, graph.map?.rev, graph.labels]);
+  awaitTranslations(graph);
   if (signature === state.signature) return false;
   state.signature = signature;
+  state.labels = graph.labels || null;
+  // Search finds a piece by its tags in either language.
+  for (const a of graph.articles) a.tag_labels = (a.tags || []).map(tagLabel);
   state.articles = graph.articles;
   state.index = buildIndex(graph.articles, graph.flows, sources, citations);
   state.facets = facets(graph.articles);
   // While the admin edits the map, their unsaved version stays on screen.
   if (!state.editor) state.mapDoc = graph.map || null;
-  map.setData(state.index, { animate, map: state.editor ? undefined : graph.map });
+  map.setData(state.index, { animate, map: state.editor ? undefined : graph.map, labels: state.labels });
   els.empty.hidden = graph.articles.length > 0;
   const n = graph.articles.length;
   const f = state.index.edges.length;
-  els.legendCount.textContent = `${n} piece${n === 1 ? '' : 's'}, ${f} flow${f === 1 ? '' : 's'}`;
+  els.legendCount.textContent = `${tp(n, '{n} piece', '{n} pieces')}, ${tp(f, '{n} flow', '{n} flows')}`;
   els.legend.classList.toggle('no-hubs', !graph.articles.some((a) => degree(state.index, a.id) >= 4));
   els.legend.classList.toggle('no-refs', state.index.sources.size === 0);
   if (state.selected && !state.index.byId.has(state.selected)) closeDrawer();
@@ -645,7 +673,7 @@ function useGraph(graph, { animate = false } = {}) {
 
 async function refreshGraph({ animate = false } = {}) {
   try {
-    const graph = await api.graph({ fresh: true });
+    const graph = await api.graph({ fresh: true, lang });
     state.lastFetch = Date.now();
     return useGraph(graph, { animate });
   } catch {
@@ -663,7 +691,7 @@ document.addEventListener('visibilitychange', () => {
 async function startEditor() {
   const key = adminKey.get();
   if (!key) {
-    notice('The map editor is for the admin: enter the admin key on the admin page first, then open the editor from there.');
+    notice(t('The map editor is for the admin: enter the admin key on the admin page first, then open the editor from there.'));
     return;
   }
   closeDrawer();
@@ -688,11 +716,11 @@ async function startEditor() {
 
 async function start() {
   try {
-    const [config, graph] = await Promise.all([api.config(), api.graph({ fresh: Boolean(adminKey.get()) })]);
+    const [config, graph] = await Promise.all([api.config(), api.graph({ fresh: Boolean(adminKey.get()), lang })]);
     state.config = config;
     state.lastFetch = Date.now();
-    document.title = config.siteName;
-    els.siteTitle.textContent = config.siteName;
+    document.title = siteName();
+    els.siteTitle.textContent = siteName();
     if (adminKey.get()) els.adminLink.hidden = false;
     // Choose the layer before the first drawing, so only one is ever built at start.
     map.setMode(state.layer);
@@ -707,7 +735,7 @@ async function start() {
   } catch (err) {
     notice(`${err.message} `, {
       sticky: true,
-      action: h('button', { type: 'button', class: 'link-button', text: 'Try again', onclick: () => location.reload() }),
+      action: h('button', { type: 'button', class: 'link-button', text: t('Try again'), onclick: () => location.reload() }),
     });
   }
 }
@@ -737,7 +765,7 @@ function startHerd(config) {
       markRead();
       wearOutfit();
       panel?.render();
-      if (event?.loggedOut) notice('You’ve been logged out of your shepherd here (it was deleted, or its passphrase changed). Your herd is still in this browser.');
+      if (event?.loggedOut) notice(t('You’ve been logged out of your shepherd here (it was deleted, or its passphrase changed). Your herd is still in this browser.'));
     },
   });
   panel = createShepherdPanel({

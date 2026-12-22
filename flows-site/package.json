@@ -7,6 +7,7 @@
   "scripts": {
     "setup": "node scripts/setup-local.mjs",
     "dev": "wrangler pages dev",
+    "dev:fake-translator": "wrangler pages dev --binding TRANSLATOR=fake",
     "test": "node --test tests/*.test.js",
     "test:e2e": "node tests/acceptance.mjs",
     "vendor": "node scripts/vendor.mjs",

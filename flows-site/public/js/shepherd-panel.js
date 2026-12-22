@@ -4,6 +4,7 @@
 // device.
 
 import { h, s, clear, append } from './dom.js';
+import { t } from '/js/i18n.js';
 import { COLOURS, HATS, PARTS, colourHex } from './outfit.js';
 import { shepherdAvatar, shepherdGlyph, wearColours } from './shepherd.js';
 import { ANIMALS } from './herd.js';
@@ -11,7 +12,16 @@ import { animalGlyph } from './plateau.js';
 
 export const PASS_HINT = 'Use the same passphrase each time in order to edit or withdraw your pieces later. Please note it down somewhere.';
 
-const plural = (n, word) => (word === 'sheep' ? `${n} sheep` : `${n} ${word}${n === 1 ? '' : 's'}`);
+/** "1 cow", "3 cows", "2 sheep", "4 animals", in the reader's language. */
+const COUNTS = {
+  animal: ['{n} animal', '{n} animals'],
+  sheep: ['{n} sheep', '{n} sheep'],
+  cow: ['{n} cow', '{n} cows'],
+  goat: ['{n} goat', '{n} goats'],
+};
+const plural = (n, word) => t(COUNTS[word][n === 1 ? 0 : 1], { n });
+/** An animal's name: "sheep" / "koyun". */
+export const animalName = (kind) => t({ sheep: 'sheep', cow: 'cow', goat: 'goat' }[kind] || kind);
 
 /**
  *   root: the #shepherd element (holds #shepherd-button, #shepherd-card, .sp-plus, #herd-announce)
@@ -36,7 +46,7 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
     append(
       button,
       shepherdAvatar(herd.outfit, { size: 22 }),
-      h('span', { class: ['sp-name', !account && 'is-guest'], text: account ? account.username : 'Shepherd' }),
+      h('span', { class: ['sp-name', !account && 'is-guest'], text: account ? account.username : t('Shepherd') }),
       h(
         'span',
         { class: 'sp-count' },
@@ -44,7 +54,7 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
         h('span', { id: 'herd-count', text: String(n) }),
       ),
     );
-    button.setAttribute('aria-label', `${account ? `Shepherd ${account.username}` : 'Your shepherd'}: ${plural(n, 'animal')} in the herd`);
+    button.setAttribute('aria-label', t('{who}: {count} in the herd', { who: account ? t('Shepherd {name}', { name: account.username }) : t('Your shepherd'), count: plural(n, 'animal') }));
     button.classList.toggle('is-logged-in', Boolean(account));
     document.documentElement.style.setProperty('--shepherd-room', `${button.offsetWidth + 10}px`);
   }
@@ -55,7 +65,7 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
     const kinds = herd.animals().reduce((m, a) => ((m[a.kind] = (m[a.kind] || 0) + 1), m), {});
     return h(
       'ul',
-      { class: 'sp-herd', 'aria-label': 'Your herd by animal' },
+      { class: 'sp-herd', 'aria-label': t('Your herd by animal') },
       ANIMALS.map((kind) => {
         const n = kinds[kind] || 0;
         return h(
@@ -80,16 +90,16 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
         'div',
         { class: 'sp-head' },
         shepherdAvatar(herd.outfit, { size: 46 }),
-        h('h2', {}, account ? account.username : 'Your shepherd', account?.signature ? h('span', { class: 'mark', text: ` ◆${account.signature}` }) : null),
+        h('h2', {}, account ? account.username : t('Your shepherd'), account?.signature ? h('span', { class: 'mark', text: ` ◆${account.signature}` }) : null),
       ),
       herdByKind(),
     );
     if (account) {
-      append(card, h('p', { class: 'hint', text: 'Logged in. Your herd and outfit are kept with your shepherd, so they follow you to any device where you log in. Pieces you submit are signed with this name.' }));
+      append(card, h('p', { class: 'hint', text: t('Logged in. Your herd and outfit are kept with your shepherd, so they follow you to any device where you log in. Pieces you submit are signed with this name.') }));
     } else if (config.signing) {
-      append(card, h('p', { class: 'hint', text: 'Your herd lives in this browser. Create a shepherd, or log in to yours, to keep it on every device you use.' }), accountForms(values));
+      append(card, h('p', { class: 'hint', text: t('Your herd lives in this browser. Create a shepherd, or log in to yours, to keep it on every device you use.') }), accountForms(values));
     } else {
-      append(card, h('p', { class: 'hint', text: 'Your herd lives in this browser. (Shepherd accounts aren’t set up on this site yet.)' }));
+      append(card, h('p', { class: 'hint', text: t('Your herd lives in this browser. (Shepherd accounts aren’t set up on this site yet.)') }));
     }
     append(card, outfitPicker());
     append(card, h('p', { class: 'form-status', role: 'status', 'aria-live': 'polite', text: status }));
@@ -102,8 +112,8 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
       'div',
       { class: 'sp-tabs', role: 'tablist' },
       [
-        ['create', 'Create a shepherd'],
-        ['login', 'Log in'],
+        ['create', t('Create a shepherd')],
+        ['login', t('Log in')],
       ].map(([id, label]) =>
         h('button', {
           type: 'button',
@@ -123,28 +133,28 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
     const pass = h('input', { id: 'sp-pass', type: 'password', autocomplete: tab === 'create' ? 'new-password' : 'current-password', spellcheck: 'false', required: true, dataset: { key: 'pass' }, value: values.pass || '' });
     const form = h(
       'form',
-      { class: 'sp-form', 'aria-label': tab === 'create' ? 'Create a shepherd' : 'Log in' },
-      h('label', { for: 'sp-username', text: tab === 'create' ? 'Choose a username' : 'Username' }),
+      { class: 'sp-form', 'aria-label': tab === 'create' ? t('Create a shepherd') : t('Log in') },
+      h('label', { for: 'sp-username', text: tab === 'create' ? t('Choose a username') : t('Username') }),
       name,
-      tab === 'create' ? h('p', { class: 'hint', text: 'This is also the pen name your signed pieces appear under. It must be unique.' }) : null,
-      h('label', { for: 'sp-pass', text: 'Passphrase' }),
+      tab === 'create' ? h('p', { class: 'hint', text: t('This is also the pen name your signed pieces appear under. It must be unique.') }) : null,
+      h('label', { for: 'sp-pass', text: t('Passphrase') }),
       pass,
       tab === 'create'
         ? [
-            h('p', { class: 'sp-note', text: PASS_HINT }),
-            h('p', { class: 'hint', text: 'At least 8 characters; four or five unrelated words are best. The site keeps your passphrase encrypted, and the site owner can read it to help if you lose it.' }),
+            h('p', { class: 'sp-note', text: t(PASS_HINT) }),
+            h('p', { class: 'hint', text: t('At least 8 characters; four or five unrelated words are best. The site keeps your passphrase encrypted, and the site owner can read it to help if you lose it.') }),
           ]
         : null,
-      h('button', { type: 'submit', class: 'button small primary', text: tab === 'create' ? 'Create shepherd' : 'Log in' }),
+      h('button', { type: 'submit', class: 'button small primary', text: tab === 'create' ? t('Create shepherd') : t('Log in') }),
     );
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      status = tab === 'create' ? 'Creating your shepherd…' : 'Logging in…';
+      status = tab === 'create' ? t('Creating your shepherd…') : t('Logging in…');
       renderCard();
       try {
         if (tab === 'create') await herd.register(name.value, pass.value);
         else await herd.login(name.value, pass.value);
-        status = tab === 'create' ? 'Your shepherd is ready. Note your passphrase down somewhere.' : `Welcome back, ${herd.account.username}.`;
+        status = tab === 'create' ? t('Your shepherd is ready. Note your passphrase down somewhere.') : t('Welcome back, {name}.', { name: herd.account.username });
         renderCard();
         renderChip();
         onLogin();
@@ -162,22 +172,22 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
     return h(
       'div',
       { class: 'sp-outfit' },
-      h('h3', { text: 'hat' }),
+      h('h3', { text: t('hat') }),
       h(
         'div',
-        { class: 'sp-hats', role: 'group', 'aria-label': 'Hat' },
+        { class: 'sp-hats', role: 'group', 'aria-label': t('Hat') },
         HATS.map((hat) => {
           const pic = s('svg', { viewBox: '-5 -19 11 8.5', width: 34, height: 26, 'aria-hidden': 'true' }, shepherdGlyph({ ...outfit, hat: hat.id }));
           wearColours(pic, outfit);
-          return h('button', { type: 'button', class: 'sp-hat', 'aria-pressed': String(outfit.hat === hat.id), dataset: { key: `hat-${hat.id}` }, onclick: () => set({ hat: hat.id }) }, pic, hat.label);
+          return h('button', { type: 'button', class: 'sp-hat', 'aria-pressed': String(outfit.hat === hat.id), dataset: { key: `hat-${hat.id}` }, onclick: () => set({ hat: hat.id }) }, pic, t(hat.label));
         }),
       ),
-      h('h3', { text: 'colours' }),
+      h('h3', { text: t('colours') }),
       PARTS.map((part) =>
         h(
           'div',
-          { class: 'sp-colour-row', role: 'group', 'aria-label': `${part.label} colour` },
-          h('span', { text: part.label }),
+          { class: 'sp-colour-row', role: 'group', 'aria-label': t('{part} colour', { part: t(part.label) }) },
+          h('span', { text: t(part.label) }),
           h(
             'div',
             { class: 'sp-swatches' },
@@ -185,8 +195,8 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
               const sw = h('button', {
                 type: 'button',
                 class: 'sp-swatch',
-                title: c.label,
-                'aria-label': `${part.label}: ${c.label}`,
+                title: t(c.label),
+                'aria-label': `${t(part.label)}: ${t(c.label)}`,
                 'aria-pressed': String(outfit[part.id] === c.id),
                 dataset: { key: `${part.id}-${c.id}` },
                 onclick: () => set({ [part.id]: c.id }),
@@ -209,11 +219,11 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
           type: 'button',
           class: 'button small',
           dataset: { key: 'logout' },
-          text: 'Log out',
+          text: t('Log out'),
           onclick: () => {
-            if (!window.confirm('Log out on this device? Your herd stays with your shepherd, ready for when you log in again.')) return;
+            if (!window.confirm(t('Log out on this device? Your herd stays with your shepherd, ready for when you log in again.'))) return;
             herd.logout();
-            status = 'Logged out.';
+            status = t('Logged out.');
             renderAll();
             onLogout();
           },
@@ -222,12 +232,12 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
           type: 'button',
           class: 'link-button danger-link',
           dataset: { key: 'delete' },
-          text: 'Delete this shepherd',
+          text: t('Delete this shepherd'),
           onclick: async () => {
-            if (!window.confirm(`Delete the shepherd “${account.username}”? The herd, outfit and stored passphrase are deleted from the site and the name becomes free. Pieces you signed stay up.`)) return;
+            if (!window.confirm(t('Delete the shepherd “{name}”? The herd, outfit and stored passphrase are deleted from the site and the name becomes free. Pieces you signed stay up.', { name: account.username }))) return;
             try {
               await herd.deleteAccount();
-              status = 'Your shepherd is deleted.';
+              status = t('Your shepherd is deleted.');
               renderAll();
               onLogout();
             } catch (err) {
@@ -245,9 +255,9 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
         type: 'button',
         class: 'link-button',
         dataset: { key: 'reset' },
-        text: 'Start a new herd',
+        text: t('Start a new herd'),
         onclick: () => {
-          if (!window.confirm('Start a new herd? The animals in this browser go.')) return;
+          if (!window.confirm(t('Start a new herd? The animals in this browser go.'))) return;
           herd.reset();
           renderAll();
           onReset();
@@ -297,10 +307,10 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
       button.classList.remove('is-plus');
       plus.classList.remove('is-rising');
       void button.offsetWidth; // restart the animations
-      plus.textContent = `+1 ${animal.kind}`;
+      plus.textContent = `+1 ${animalName(animal.kind)}`;
       button.classList.add('is-plus');
       plus.classList.add('is-rising');
-      announce.textContent = `A ${animal.kind} from “${title}” joins your herd: ${plural(herd.count, 'animal')}.`;
+      announce.textContent = t('A {animal} from “{title}” joins your herd: {count}.', { animal: animalName(animal.kind), title, count: plural(herd.count, 'animal') });
     },
   };
 }

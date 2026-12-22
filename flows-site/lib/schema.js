@@ -22,7 +22,8 @@ export const SCHEMA = [
   created_at   TEXT NOT NULL,                   -- YYYY-MM-DD
   updated_at   TEXT,                            -- YYYY-MM-DD of the last approved edit
   account      TEXT,                            -- the shepherd account that signed it (accounts.id), if any
-  words        INTEGER                          -- words in the body (sizes its plateau); see public/js/words.js
+  words        INTEGER,                         -- words in the body (sizes its plateau); see public/js/words.js
+  lang         TEXT NOT NULL DEFAULT 'en'       -- the language it was written in: 'en' or 'tr'
 )`,
   `CREATE INDEX IF NOT EXISTS articles_status ON articles (status)`,
   // Connections between pieces. Each runs from the piece connected to (source)
@@ -47,7 +48,8 @@ export const SCHEMA = [
   tags         TEXT NOT NULL DEFAULT '[]',
   flows        TEXT NOT NULL DEFAULT '{"connections":[]}', -- JSON
   refs         TEXT,                            -- JSON list of references, or NULL for "unchanged"
-  created_at   TEXT NOT NULL                    -- YYYY-MM-DD
+  created_at   TEXT NOT NULL,                   -- YYYY-MM-DD
+  lang         TEXT NOT NULL DEFAULT 'en'
 )`,
   // References: the sub-layer of sources articles cite. One row per distinct
   // address, so a source cited by several articles is shared between them.
@@ -82,6 +84,15 @@ export const SCHEMA = [
   created_at TEXT NOT NULL,                     -- YYYY-MM-DD
   updated_at TEXT NOT NULL                      -- YYYY-MM-DD
 )`,
+  // Machine translations of published text (see lib/translate.js), keyed by a
+  // hash of the translator, the two languages and the source text. A piece's
+  // translations are deleted when it is edited or removed.
+  `CREATE TABLE IF NOT EXISTS translations (
+  key        TEXT PRIMARY KEY,                  -- hash of translator, languages and source text
+  article_id TEXT,                              -- the piece the text belongs to; NULL for tags and theme names
+  text       TEXT NOT NULL                      -- the translation
+)`,
+  `CREATE INDEX IF NOT EXISTS translations_article ON translations (article_id)`,
   `CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -90,7 +101,7 @@ export const SCHEMA = [
 
 export const schemaSql = () =>
   [
-    '-- Thought Flows database schema (generated from lib/schema.js by `npm run schema`).',
+    '-- Pondering on Plateaus database schema (generated from lib/schema.js by `npm run schema`).',
     '-- The API applies this automatically on first use; running it by hand is optional.',
     '',
     ...SCHEMA.map((s) => `${s};\n`),
@@ -105,6 +116,8 @@ export const MIGRATIONS = [
   { check: 'SELECT kind FROM flows LIMIT 0', apply: "ALTER TABLE flows ADD COLUMN kind TEXT NOT NULL DEFAULT 'builds_on'" },
   { check: 'SELECT account FROM articles LIMIT 0', apply: 'ALTER TABLE articles ADD COLUMN account TEXT' },
   { check: 'SELECT words FROM articles LIMIT 0', apply: 'ALTER TABLE articles ADD COLUMN words INTEGER' },
+  { check: 'SELECT lang FROM articles LIMIT 0', apply: "ALTER TABLE articles ADD COLUMN lang TEXT NOT NULL DEFAULT 'en'" },
+  { check: 'SELECT lang FROM revisions LIMIT 0', apply: "ALTER TABLE revisions ADD COLUMN lang TEXT NOT NULL DEFAULT 'en'" },
 ];
 
 /** Leftovers from earlier versions, removed on start-up (each is safe to repeat). */

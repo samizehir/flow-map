@@ -4,6 +4,7 @@
 // Everything from the API reaches the DOM as text nodes only.
 
 import { h, s, clear, prefersReducedMotion, byline, append } from './dom.js';
+import { t as T } from '/js/i18n.js';
 import { degree, hash32, neighbours, nodeRadius, placeSources } from './graph.js';
 import { describeSource } from './sources.js';
 import { createSimulation, settle } from './layout.js';
@@ -29,7 +30,7 @@ const ARIA = {
 };
 
 export function createMap(container, { onSelect, onSourceOpen = () => {}, insets = () => ({ top: 0, right: 0, bottom: 0 }), layout = {} }) {
-  const svg = s('svg', { class: 'map layer-network', 'aria-label': ARIA.network });
+  const svg = s('svg', { class: 'map layer-network', 'aria-label': T(ARIA.network) });
   const viewport = s('g', { class: 'viewport' });
   // The plateau layer's landscape, drawn under everything else (and hidden in the network layer).
   const groundLayer = s('g', { class: 'ground', 'aria-hidden': 'true' });
@@ -51,7 +52,7 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
   viewport.append(groundLayer, riverLayer, mountainLayer, trailLayer, riverNameLayer, edgeLayer, refLinkLayer, refLayer, nodeLayer, shepherdLayer, paintLayer);
   svg.append(viewport);
   const tooltip = h('div', { class: 'tooltip', role: 'tooltip', hidden: true });
-  const refCard = h('div', { class: 'ref-card', role: 'dialog', 'aria-label': 'Reference', hidden: true });
+  const refCard = h('div', { class: 'ref-card', role: 'dialog', 'aria-label': T('Reference'), hidden: true });
   container.append(svg, tooltip, refCard);
 
   let nodes = [];
@@ -73,13 +74,16 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
   // Pieces this reader has read to the end: toned down on the map.
   let readIds = new Set();
   const themeName = (id) => mapDoc.themes.find((th) => th.id === id)?.name || '';
+  // Theme names as the reader sees them on the rivers (the map's logic keeps the names themselves).
+  let labels = null;
+  const themeLabel = (name) => labels?.themes?.[name] || name;
   /** Painted rivers in layout coordinates, named by theme, for the layout's valley force. */
   const layoutRivers = () => mapDoc.rivers.map((r) => ({ theme: themeName(r.theme), points: r.points.map(([x, y]) => ({ x, y })) })).filter((r) => r.theme);
   /** Painted rivers as drawn: stretched like the pieces, smoothed, named. */
   const drawnRivers = () =>
     mapDoc.rivers
       .filter((r) => themeName(r.theme))
-      .map((r) => ({ ...paintedRiver(r.points.map(([x, y]) => ({ x: x * stretch.x, y: y * stretch.y }))), id: r.id, name: themeName(r.theme), painted: true }));
+      .map((r) => ({ ...paintedRiver(r.points.map(([x, y]) => ({ x: x * stretch.x, y: y * stretch.y }))), id: r.id, name: themeLabel(themeName(r.theme)), painted: true }));
 
   // --- drawing ---------------------------------------------------------------
 
@@ -351,7 +355,7 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
     svg.classList.toggle('layer-plateau', plateauOn());
     svg.classList.toggle('layer-network', !plateauOn());
     container.classList.toggle('mode-plateau', plateauOn());
-    svg.setAttribute('aria-label', ARIA[mode]);
+    svg.setAttribute('aria-label', T(ARIA[mode]));
     hideRefCard(true);
     if (plateauOn()) reshapeLandscape();
     else placeRefs();
@@ -416,7 +420,7 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
           class: ['ref', `kind-${src.kind}`, shared && 'is-shared'],
           tabindex: '-1',
           role: 'button',
-          'aria-label': `Reference: ${src.title}`,
+          'aria-label': T('Reference: {title}', { title: src.title }),
           dataset: { ref: src.id },
         },
         s('circle', { class: 'ref-hit', r: 9 }),
@@ -459,7 +463,7 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
       h(
         'p',
         { class: 'rc-cited' },
-        h('span', { class: 'rc-label', text: 'cited by ' }),
+        h('span', { class: 'rc-label', text: `${T('cited by')} ` }),
         citers.map((a, i) => [
           i ? ', ' : '',
           h('button', {
@@ -474,9 +478,9 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
         ]),
       ),
       /^https:\/\//.test(src.url)
-        ? h('a', { class: 'rc-open', href: src.url, target: '_blank', rel: 'noopener nofollow ugc', referrerpolicy: 'no-referrer', text: src.kind === 'pdf' ? 'Open the PDF ↗' : 'Open reference ↗', onclick: () => onSourceOpen(src.id) })
+        ? h('a', { class: 'rc-open', href: src.url, target: '_blank', rel: 'noopener nofollow ugc', referrerpolicy: 'no-referrer', text: src.kind === 'pdf' ? T('Open the PDF ↗') : T('Open reference ↗'), onclick: () => onSourceOpen(src.id) })
         : null,
-      pinned ? h('button', { type: 'button', class: 'rc-close', 'aria-label': 'Close', text: '×', onclick: () => hideRefCard(true) }) : null,
+      pinned ? h('button', { type: 'button', class: 'rc-close', 'aria-label': T('Close'), text: '×', onclick: () => hideRefCard(true) }) : null,
     );
     refCard.hidden = false;
     r.el.classList.add('is-pulse');
@@ -560,7 +564,7 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
           class: ['node', `role-${role}`, deg >= 4 && 'is-hub'],
           tabindex: '0',
           role: 'button',
-          'aria-label': `${a.title}, by ${a.pen_name}`,
+          'aria-label': T('{title}, by {name}', { title: a.title, name: a.pen_name }),
           dataset: { id: n.id },
         },
         s('circle', { class: 'node-hit', r: Math.max(n.r + 6, 16) }),
@@ -643,8 +647,9 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
    * drawing (stable between visits). Later updates keep existing positions
    * and let the map visibly re-settle.
    */
-  function setData(graphIndex, { animate = false, map: doc } = {}) {
+  function setData(graphIndex, { animate = false, map: doc, labels: names } = {}) {
     index = graphIndex;
+    if (names !== undefined) labels = names;
     if (doc) mapDoc = { autoRivers: doc.autoRivers !== false, themes: doc.themes || [], rivers: doc.rivers || [], positions: doc.positions || {} };
     const riverThemes = new Set(layoutRivers().map((r) => r.theme));
     const previous = byId;

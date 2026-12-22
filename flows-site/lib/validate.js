@@ -4,6 +4,7 @@
 import { ID_RE } from './http.js';
 import { normaliseSourceUrl } from '../public/js/sources.js';
 import { CONNECTION_KINDS } from '../public/js/connections.js';
+import { LANGS } from './translate.js';
 
 export const LIMITS = {
   title: 160,
@@ -147,6 +148,9 @@ export function validateArticle(input, { penName = true, selfId = null } = {}) {
       errors.push({ field: 'pen_name', message: `The pen name must be at most ${LIMITS.penName} characters.` });
     }
   }
+
+  // The language it is written in (English unless it says Turkish).
+  v.lang = LANGS.includes(input.lang) ? input.lang : 'en';
 
   v.summary = cleanText(input.summary) || null;
   if (v.summary && v.summary.length > LIMITS.summary) {

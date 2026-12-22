@@ -1,4 +1,4 @@
--- Thought Flows database schema (generated from lib/schema.js by `npm run schema`).
+-- Pondering on Plateaus database schema (generated from lib/schema.js by `npm run schema`).
 -- The API applies this automatically on first use; running it by hand is optional.
 
 CREATE TABLE IF NOT EXISTS articles (
@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS articles (
   created_at   TEXT NOT NULL,                   -- YYYY-MM-DD
   updated_at   TEXT,                            -- YYYY-MM-DD of the last approved edit
   account      TEXT,                            -- the shepherd account that signed it (accounts.id), if any
-  words        INTEGER                          -- words in the body (sizes its plateau); see public/js/words.js
+  words        INTEGER,                         -- words in the body (sizes its plateau); see public/js/words.js
+  lang         TEXT NOT NULL DEFAULT 'en'       -- the language it was written in: 'en' or 'tr'
 );
 
 CREATE INDEX IF NOT EXISTS articles_status ON articles (status);
@@ -44,7 +45,8 @@ CREATE TABLE IF NOT EXISTS revisions (
   tags         TEXT NOT NULL DEFAULT '[]',
   flows        TEXT NOT NULL DEFAULT '{"connections":[]}', -- JSON
   refs         TEXT,                            -- JSON list of references, or NULL for "unchanged"
-  created_at   TEXT NOT NULL                    -- YYYY-MM-DD
+  created_at   TEXT NOT NULL,                   -- YYYY-MM-DD
+  lang         TEXT NOT NULL DEFAULT 'en'
 );
 
 CREATE TABLE IF NOT EXISTS sources (
@@ -78,6 +80,14 @@ CREATE TABLE IF NOT EXISTS accounts (
   created_at TEXT NOT NULL,                     -- YYYY-MM-DD
   updated_at TEXT NOT NULL                      -- YYYY-MM-DD
 );
+
+CREATE TABLE IF NOT EXISTS translations (
+  key        TEXT PRIMARY KEY,                  -- hash of translator, languages and source text
+  article_id TEXT,                              -- the piece the text belongs to; NULL for tags and theme names
+  text       TEXT NOT NULL                      -- the translation
+);
+
+CREATE INDEX IF NOT EXISTS translations_article ON translations (article_id);
 
 CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,

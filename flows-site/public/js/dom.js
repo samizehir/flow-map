@@ -1,6 +1,8 @@
 // Tiny DOM builder. Text always goes in through textContent / text nodes, so
 // nothing from the API is ever parsed as HTML.
 
+import { t } from './i18n.js';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function apply(el, attrs, children) {
@@ -37,21 +39,16 @@ export const $ = (selector, root = document) => root.querySelector(selector);
 
 export const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** "2026-11-26" -> "26 Nov 2026", independent of the visitor's time zone. */
-export function formatDate(ymd) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd || '')) return '';
-  const [y, m, d] = ymd.split('-').map(Number);
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return `${d} ${months[m - 1]} ${y}`;
-}
+/** "2026-11-26" -> "26 Nov 2026" (or "26 Kas 2026" in Turkish), independent of the visitor's time zone. */
+export { formatDate } from './i18n.js';
 
 /** A pen name with its mark, e.g. "Wren ◆A3P69ZRJ". */
 export function byline(article, { tag = 'span' } = {}) {
   return h(
     tag,
     { class: 'byline-name' },
-    h('span', { class: 'pen', text: article.pen_name }),
-    article.signature ? h('span', { class: 'mark', title: 'Signature: the same mark means the same author', text: ` ◆${article.signature}` }) : null,
+    h('span', { class: 'pen', text: article.pen_name === 'Anonymous' ? t('Anonymous') : article.pen_name }),
+    article.signature ? h('span', { class: 'mark', title: t('Signature: the same mark means the same author'), text: ` ◆${article.signature}` }) : null,
   );
 }
 

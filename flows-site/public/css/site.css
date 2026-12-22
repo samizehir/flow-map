@@ -519,6 +519,7 @@ select {
 .nav-link {
   display: inline-flex;
   align-items: center;
+  white-space: nowrap;
   min-height: var(--tap);
   padding: 0 9px;
   border: 0;
@@ -532,6 +533,42 @@ select {
 }
 .nav-link:hover {
   text-decoration-color: currentColor;
+}
+/* English / Turkish: both codes, the page's own language in full ink. */
+.lang-toggle {
+  gap: 1px;
+  text-decoration: none;
+}
+.lang-toggle .lt-code {
+  padding: 1px 3px;
+  color: var(--ink-3);
+}
+:root[lang='en'] .lang-toggle .lt-en,
+:root[lang='tr'] .lang-toggle .lt-tr {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+  text-underline-offset: 0.3em;
+}
+.lang-toggle:hover .lt-code {
+  color: var(--ink);
+}
+/* Text written in both languages (the About pages): only the page's own shows. */
+:root[lang='tr'] .i18n-block[lang='en'],
+:root:not([lang='tr']) .i18n-block[lang='tr'] {
+  display: none;
+}
+/* After "filed under": the language a piece was first published in. */
+.original-lang {
+  margin: 0 0 20px;
+  color: var(--ink-3);
+  font: 12px/1.5 var(--mono);
+}
+.filed + .original-lang {
+  margin-top: -16px;
+}
+.original-lang .ol-toggle {
+  font: inherit;
 }
 .theme-toggle::before {
   content: '';
@@ -1651,6 +1688,7 @@ select {
 .conn-row .note-input {
   grid-column: 1 / -1;
 }
+.field select[name='lang'],
 .conn-kind {
   width: 100%;
   min-height: var(--tap);
@@ -2049,6 +2087,22 @@ select {
   }
   .topnav {
     gap: 2px;
+  }
+  /* The map's top bar on phones: the language switch sits beside the title, and
+     the other links take the next row (Turkish labels are longer). */
+  .topbar .topnav {
+    display: contents;
+  }
+  .topbar .title-block {
+    flex: 1 1 calc(100% - 96px);
+    min-width: 0;
+  }
+  .topbar .lang-toggle {
+    order: 1;
+    margin-left: auto;
+  }
+  .topbar .topnav > :not(.lang-toggle) {
+    order: 2;
   }
   .search-wrap {
     order: 5;

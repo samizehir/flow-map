@@ -2,6 +2,7 @@
 // backend (e.g. Supabase) means reimplementing these functions and nothing else.
 
 import { storage } from './dom.js';
+import { t } from './i18n.js';
 
 const session = storage('sessionStorage');
 const ADMIN_KEY = 'tf-admin-key';
@@ -35,7 +36,7 @@ async function request(method, path, { body, admin } = {}) {
       referrerPolicy: 'no-referrer',
     });
   } catch {
-    throw new ApiError('Could not reach the site. Check your connection and try again.', 0);
+    throw new ApiError(t('Could not reach the site. Check your connection and try again.'), 0);
   }
   let data = null;
   try {
@@ -43,7 +44,7 @@ async function request(method, path, { body, admin } = {}) {
   } catch {
     /* empty or non-JSON body */
   }
-  if (!res.ok) throw new ApiError(data?.error || `Request failed (${res.status}).`, res.status, data?.errors || []);
+  if (!res.ok) throw new ApiError(t(data?.error || `Request failed ({status}).`, { status: res.status }), res.status, (data?.errors || []).map((e) => ({ ...e, message: t(e.message) })));
   return data;
 }
 
@@ -51,8 +52,15 @@ const enc = encodeURIComponent;
 
 export const api = {
   config: () => request('GET', '/api/config'),
-  graph: ({ fresh = false } = {}) => request('GET', fresh ? `/api/graph?fresh=${Date.now()}` : '/api/graph'),
-  article: (id) => request('GET', `/api/articles/${enc(id)}`),
+  // With lang, pieces written in the other language come translated (see lib/translate.js).
+  graph: ({ fresh = false, lang = null } = {}) => {
+    const q = new URLSearchParams();
+    if (lang) q.set('lang', lang);
+    if (fresh) q.set('fresh', String(Date.now()));
+    const query = q.toString();
+    return request('GET', `/api/graph${query ? `?${query}` : ''}`);
+  },
+  article: (id, { lang = null } = {}) => request('GET', `/api/articles/${enc(id)}${lang ? `?lang=${enc(lang)}` : ''}`),
   submit: (payload, admin) => request('POST', '/api/articles', { body: payload, admin }),
   edit: (id, payload, admin) => request('PATCH', `/api/articles/${enc(id)}`, { body: payload, admin }),
   withdraw: (id, payload, admin) => request('DELETE', `/api/articles/${enc(id)}`, { body: payload, admin }),

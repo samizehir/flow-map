@@ -56,7 +56,7 @@ const parseJson = (text, fallback) => {
   }
 };
 
-const PUBLIC_COLUMNS = 'id, title, pen_name, signature, summary, tags, sample, created_at, updated_at, words';
+const PUBLIC_COLUMNS = 'id, title, pen_name, signature, summary, tags, sample, created_at, updated_at, words, lang';
 
 function toArticle(row) {
   if (!row) return null;
@@ -207,8 +207,8 @@ export async function insertArticle(db, a, flows) {
   await db.batch([
     db
       .prepare(
-        `INSERT INTO articles (id, title, pen_name, signature, edit_hash, body, summary, external_url, tags, status, sample, created_at, account, words)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+        `INSERT INTO articles (id, title, pen_name, signature, edit_hash, body, summary, external_url, tags, status, sample, created_at, account, words, lang)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
       )
       .bind(
         a.id,
@@ -224,6 +224,7 @@ export async function insertArticle(db, a, flows) {
         today(),
         a.account || null,
         countWords(a.body),
+        a.lang || 'en',
       ),
     ...flowInserts(db, a.id, flows),
     ...citationStatements(db, a.id, a.references || []),
@@ -235,9 +236,11 @@ export function updateStatements(db, id, v, { penName = false, flows = true } = 
   const stmts = [
     db
       .prepare(
-        `UPDATE articles SET title = ?, summary = ?, body = ?, external_url = ?, tags = ?, updated_at = ?, words = ?${penName ? ', pen_name = ?' : ''} WHERE id = ?`,
+        `UPDATE articles SET title = ?, summary = ?, body = ?, external_url = ?, tags = ?, updated_at = ?, words = ?, lang = ?${penName ? ', pen_name = ?' : ''} WHERE id = ?`,
       )
-      .bind(v.title, v.summary, v.body, v.external_url, JSON.stringify(v.tags), today(), countWords(v.body), ...(penName ? [v.pen_name] : []), id),
+      .bind(v.title, v.summary, v.body, v.external_url, JSON.stringify(v.tags), today(), countWords(v.body), v.lang || 'en', ...(penName ? [v.pen_name] : []), id),
+    // The old text's translations go with it; the new text is translated when someone reads it.
+    db.prepare('DELETE FROM translations WHERE article_id = ?').bind(id),
   ];
   if (flows) stmts.push(...replaceFlows(db, id, v));
   if (v.references !== undefined) stmts.push(...citationStatements(db, id, v.references));
@@ -247,8 +250,8 @@ export function updateStatements(db, id, v, { penName = false, flows = true } = 
 export function saveRevision(db, id, v) {
   return db
     .prepare(
-      `INSERT OR REPLACE INTO revisions (article_id, title, summary, body, external_url, tags, flows, refs, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO revisions (article_id, title, summary, body, external_url, tags, flows, refs, created_at, lang)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       id,
@@ -260,6 +263,7 @@ export function saveRevision(db, id, v) {
       JSON.stringify({ connections: v.connections }),
       v.references === undefined ? null : JSON.stringify(v.references),
       today(),
+      v.lang || 'en',
     )
     .run();
 }
@@ -269,6 +273,7 @@ export async function deleteArticle(db, id) {
     db.prepare('DELETE FROM flows WHERE source_id = ?1 OR target_id = ?1 OR declared_by = ?1').bind(id),
     db.prepare('DELETE FROM revisions WHERE article_id = ?').bind(id),
     db.prepare('DELETE FROM citations WHERE article_id = ?').bind(id),
+    db.prepare('DELETE FROM translations WHERE article_id = ?').bind(id),
     db.prepare('DELETE FROM articles WHERE id = ?').bind(id),
     collectSources(db),
   ]);
@@ -315,11 +320,12 @@ export const CLEAR_SAMPLES_SQL = [
   'DELETE FROM flows WHERE source_id IN (SELECT id FROM articles WHERE sample = 1) OR target_id IN (SELECT id FROM articles WHERE sample = 1)',
   'DELETE FROM revisions WHERE article_id IN (SELECT id FROM articles WHERE sample = 1)',
   'DELETE FROM citations WHERE article_id IN (SELECT id FROM articles WHERE sample = 1)',
+  'DELETE FROM translations WHERE article_id IN (SELECT id FROM articles WHERE sample = 1)',
   'DELETE FROM articles WHERE sample = 1',
   'DELETE FROM sources WHERE NOT EXISTS (SELECT 1 FROM citations c WHERE c.source_id = sources.id)',
 ];
 
 export async function clearSamples(db) {
   const results = await db.batch(CLEAR_SAMPLES_SQL.map((sql) => db.prepare(sql)));
-  return results[3].meta.changes;
+  return results[4].meta.changes;
 }

@@ -3,70 +3,126 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>About · Thought Flows · 8-bit</title>
-  <meta name="description" content="What Thought Flows is, how the map works, and exactly what it does and doesn't collect.">
+  <title>About · Pondering on Plateaus · 8-bit</title>
+  <meta name="description" content="What Pondering on Plateaus is, how the map works, and exactly what it does and doesn't collect.">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/site.css">
   <link rel="stylesheet" href="/8bit/css/8bit.css">
+  <script src="/js/lang.js"></script>
   <script src="/js/look.js"></script>
   <script src="/js/theme.js"></script>
+  <script type="module" src="/js/page.js"></script>
 </head>
 <body class="eight-bit">
   <div class="page">
     <header class="page-head">
-      <div class="title-block"><a class="site-title" href="/8bit/">Thought Flows</a><span class="tagline">a map of writing <span class="bit-badge">8-bit</span></span></div>
+      <div class="title-block"><a class="site-title" href="/8bit/">Pondering on Plateaus</a><span class="tagline">a map of writing <span class="bit-badge">8-bit</span></span></div>
       <nav class="topnav" aria-label="Site">
         <a href="/8bit/" class="nav-link">Map</a>
         <a href="/about" class="nav-link look-toggle" data-look="classic" title="Switch to the classic look. Remembered in this browser.">Classic</a>
         <a href="/8bit/submit" class="button small primary">Submit</a>
+        <button type="button" class="nav-link lang-toggle" data-lang-switch="other" title="Language: English. Switch to Turkish" aria-label="Language: English. Switch to Turkish"><span class="lt-code lt-en" lang="en">EN</span><span class="lt-code lt-tr" lang="tr">TR</span></button>
       </nav>
     </header>
 
     <main class="prose">
-      <h1>About</h1>
-      <p>Thought Flows is a map of writing. Every piece is a circle; every arrow is an idea carried from one piece into the next. When piece B critiques, comments on or builds on piece A, an arrow runs from A to B. Pieces with related ideas are joined by a plain line, with no arrow.</p>
-      <p>Select a piece to read it. Its <strong>prior flows</strong> (everything upstream, the ideas that set it up) light up in blue; its <strong>onward flows</strong> (everything downstream, where those ideas went next) in orange; its related ideas in green. After the piece and its references, <strong>Read on</strong> lists the pieces connected to it, both ways: critiques first, then comments, building on, and related ideas. The map arranges itself: critiques sit closest to the piece they critique, then comments, then pieces that build on it, with related ideas furthest out; pieces that share neighbours and tags drift together, so the layout is itself a rough map of the conversation.</p>
-      <p>On the plateau map each piece is a plateau, larger the longer the piece. The site owner can also place pieces by hand and paint rivers named after the site’s <strong>themes</strong>; pieces tagged with a theme settle along its river. The colours follow your device’s clock: day from 07:00 to 19:00, night otherwise. The Night / Day button switches until the next change. The site comes in two looks, classic and 8-bit; the switch next to it flips between them and remembers your choice in this browser. On your map, the names of pieces you have read to the end fade.</p>
+      <div class="i18n-block" lang="en" data-no-i18n>
+        <h1>About</h1>
+        <p>Pondering on Plateaus is a map of writing. Every piece is a circle; every arrow is an idea carried from one piece into the next. When piece B critiques, comments on or builds on piece A, an arrow runs from A to B. Pieces with related ideas are joined by a plain line, with no arrow.</p>
+        <p>Select a piece to read it. Its <strong>prior flows</strong> (everything upstream, the ideas that set it up) light up in blue; its <strong>onward flows</strong> (everything downstream, where those ideas went next) in orange; its related ideas in green. After the piece and its references, <strong>Read on</strong> lists the pieces connected to it, both ways: critiques first, then comments, building on, and related ideas. The map arranges itself: critiques sit closest to the piece they critique, then comments, then pieces that build on it, with related ideas furthest out; pieces that share neighbours and tags drift together, so the layout is itself a rough map of the conversation.</p>
+        <p>On the plateau map each piece is a plateau, larger the longer the piece. The site owner can also place pieces by hand and paint rivers named after the site’s <strong>themes</strong>; pieces tagged with a theme settle along its river. The colours follow your device’s clock: day from 07:00 to 19:00, night otherwise. The Night / Day button switches until the next change. The site comes in two looks, classic and 8-bit; the switch next to it flips between them and remembers your choice in this browser. On your map, the names of pieces you have read to the end fade.</p>
+        <p>The site comes in two languages, English and Turkish. The EN / TR switch at the top right changes every word on the page, and your choice is remembered in this browser. Pieces written in the other language are machine-translated, with a button to show the original, and every piece says which language it was first published in.</p>
 
-      <h2>Your shepherd</h2>
-      <p>On the plateau map you are a shepherd. When you open a piece, your shepherd sets off along the footpaths towards its plateau, getting as far as you have got through the text; the same shepherd walks down the rail at the side of the article. Read it to the end and the “+1” at the bottom of the rail lights up as an animal from there (a sheep, a cow or a goat) joins your herd. Animals join readers, not skimmers: the page counts how long the piece has been open in front of you, and the animal joins only at a reading pace of under 333 words a minute. If you get to the end sooner, it waits for you there. That count stays in your browser. Open a reference and your shepherd heads to its village.</p>
-      <p>The shepherd panel at the top right of the map shows your herd, each kind of animal with how many you have, and lets you choose your shepherd’s hat and clothes. To keep your herd on every device you use, create a shepherd there with a username and a passphrase, then log in with the two on your other devices.</p>
+        <h2>Your shepherd</h2>
+        <p>On the plateau map you are a shepherd. When you open a piece, your shepherd sets off along the footpaths towards its plateau, getting as far as you have got through the text; the same shepherd walks down the rail at the side of the article. Read it to the end and the “+1” at the bottom of the rail lights up as an animal from there (a sheep, a cow or a goat) joins your herd. Animals join readers, not skimmers: the page counts how long the piece has been open in front of you, and the animal joins only at a reading pace of under 333 words a minute. If you get to the end sooner, it waits for you there. That count stays in your browser. Open a reference and your shepherd heads to its village.</p>
+        <p>The shepherd panel at the top right of the map shows your herd, each kind of animal with how many you have, and lets you choose your shepherd’s hat and clothes. To keep your herd on every device you use, create a shepherd there with a username and a passphrase, then log in with the two on your other devices.</p>
 
-      <h2>Writing here</h2>
-      <p>Anyone can submit a piece. There are no email addresses. Pick a pen name for each piece: a real name, a pseudonym, or “Anonymous”. New pieces wait for the site owner’s approval before they appear. In the form, <strong>Connections</strong> link your piece to others on the map: for each, choose the type (a critique, a comment, building on, or related ideas) and find the piece with the search. Under the tags you can pick any of the site’s themes.</p>
-      <p>You can optionally <strong>sign</strong> a piece with a passphrase. Your pen name then becomes your <strong>shepherd’s username</strong>: the first time, a shepherd is created with that name; after that, only the same passphrase can sign as it. If you are logged in as your shepherd, your pieces are signed for you. The site gives every shepherd a short mark such as <span class="mark">◆K3F9QX2A</span>, made with a secret key so marks can’t be copied or worked out by anyone else, so readers can see which pieces share an author without learning who you are. A shepherd’s username can’t be used for unsigned pieces.</p>
-      <p>The same passphrase (or being logged in as your shepherd) lets you <strong>edit</strong> a published piece (the edit is approved before it replaces the published version) or <strong>withdraw</strong> it (immediately). Please note your passphrase down somewhere. If you lose it, ask the site owner, who can read it (see below).</p>
-      <p>Use a long passphrase, such as four or five unrelated words, and <strong>never reuse a password from anywhere else</strong>: the site owner can see it.</p>
+        <h2>Writing here</h2>
+        <p>Anyone can submit a piece. There are no email addresses. Pick a pen name for each piece: a real name, a pseudonym, or “Anonymous”. New pieces wait for the site owner’s approval before they appear. In the form, <strong>Connections</strong> link your piece to others on the map: for each, choose the type (a critique, a comment, building on, or related ideas) and find the piece with the search. Under the tags you can pick any of the site’s themes. Say which language you write in: readers of the other language get a machine translation.</p>
+        <p>You can optionally <strong>sign</strong> a piece with a passphrase. Your pen name then becomes your <strong>shepherd’s username</strong>: the first time, a shepherd is created with that name; after that, only the same passphrase can sign as it. If you are logged in as your shepherd, your pieces are signed for you. The site gives every shepherd a short mark such as <span class="mark">◆K3F9QX2A</span>, made with a secret key so marks can’t be copied or worked out by anyone else, so readers can see which pieces share an author without learning who you are. A shepherd’s username can’t be used for unsigned pieces.</p>
+        <p>The same passphrase (or being logged in as your shepherd) lets you <strong>edit</strong> a published piece (the edit is approved before it replaces the published version) or <strong>withdraw</strong> it (immediately). Please note your passphrase down somewhere. If you lose it, ask the site owner, who can read it (see below).</p>
+        <p>Use a long passphrase, such as four or five unrelated words, and <strong>never reuse a password from anywhere else</strong>: the site owner can see it.</p>
 
-      <h2>What this site collects</h2>
-      <ul>
-        <li>What you submit: the title, pen name, summary, tags, the body or a link to it, and which pieces it connects to (with your notes).</li>
-        <li>The <strong>date</strong> it was submitted (the day only, no time).</li>
-        <li>If you signed it: the public mark, plus a keyed hash that lets the right passphrase edit it, and which shepherd signed it.</li>
-        <li>Only if you <strong>create a shepherd</strong> (in the shepherd panel, or by signing a piece): the username, your <strong>passphrase</strong>, the list of pieces you have read to the end, where your shepherd stands, your shepherd’s hat and clothes, and the dates it was created and last changed. The passphrase is sent to the site and stored <strong>encrypted</strong>, and the <strong>site owner can read it</strong>, so they can help you if you lose it. You can delete your shepherd from the panel at any time: the herd, outfit and passphrase go, and the username becomes free again (pieces you signed stay up).</li>
-      </ul>
+        <h2>What this site collects</h2>
+        <ul>
+          <li>What you submit: the title, pen name, the language it is written in, summary, tags, the body or a link to it, and which pieces it connects to (with your notes).</li>
+          <li>The <strong>date</strong> it was submitted (the day only, no time).</li>
+          <li>If you signed it: the public mark, plus a keyed hash that lets the right passphrase edit it, and which shepherd signed it.</li>
+          <li>Only if you <strong>create a shepherd</strong> (in the shepherd panel, or by signing a piece): the username, your <strong>passphrase</strong>, the list of pieces you have read to the end, where your shepherd stands, your shepherd’s hat and clothes, and the dates it was created and last changed. The passphrase is sent to the site and stored <strong>encrypted</strong>, and the <strong>site owner can read it</strong>, so they can help you if you lose it. You can delete your shepherd from the panel at any time: the herd, outfit and passphrase go, and the username becomes free again (pieces you signed stay up).</li>
+          <li><strong>Machine translations</strong> of pieces into the other language, kept with the pieces and deleted when a piece is edited or removed.</li>
+        </ul>
 
-      <h2>What it does not collect</h2>
-      <ul>
-        <li>No email addresses or names beyond the pen name or username you choose. A shepherd account is optional, and reading needs none.</li>
-        <li>No IP addresses, browser details (user agents) or precise timestamps are stored with anything.</li>
-        <li>No cookies, no analytics, no tracking pixels, no advertising.</li>
-        <li>No third-party fonts or scripts on the map or reading pages. Fonts are served from this site, and images in posts are not loaded, because they would tell another server who is reading.</li>
-      </ul>
+        <h2>What it does not collect</h2>
+        <ul>
+          <li>No email addresses or names beyond the pen name or username you choose. A shepherd account is optional, and reading needs none.</li>
+          <li>No IP addresses, browser details (user agents) or precise timestamps are stored with anything.</li>
+          <li>No cookies, no analytics, no tracking pixels, no advertising.</li>
+          <li>No third-party fonts or scripts on the map or reading pages. Fonts are served from this site, and images in posts are not loaded, because they would tell another server who is reading.</li>
+        </ul>
 
-      <h2>The honest caveats</h2>
-      <ul>
-        <li><strong>The host.</strong> The site runs on Cloudflare. Like any web host, Cloudflare can see connection metadata (your IP address, the time and which pages you request) whatever this site does. That is outside the site’s control.</li>
-        <li><strong>The spam check.</strong> The submit form (and only the form) loads Cloudflare Turnstile from <span class="mark">challenges.cloudflare.com</span>, which sees your IP address and browser while it checks you are not a bot. Readers who never open the form never load it.</li>
-        <li><strong>Rate limiting.</strong> To slow down spam, submissions are counted per connection for an hour. The counter is keyed by a hash of your IP address that changes every day, is held only in temporary memory (or Cloudflare’s short-lived key-value store), and is never written to the database.</li>
-        <li><strong>Your browser.</strong> Your light/dark and map choices are kept in this browser, and so is your herd: in effect a list of the pieces you have read, visible to anyone using the same browser. “Start a new herd” in the shepherd panel clears it. If you log in, the browser also keeps a key that proves it is your shepherd, until you log out (which clears the herd from that browser too). An unsent draft is kept only until you close the tab. Nothing is sent anywhere unless you submit a piece or use a shepherd account.</li>
-      </ul>
-      <p>If you need strong anonymity (if being identified could put you at risk), use <a href="https://www.torproject.org/" rel="noopener nofollow" referrerpolicy="no-referrer">Tor Browser</a>. This site works fully in Tor Browser at the “Safer” security level; it doesn’t depend on WebGL or other features Tor restricts. Think too about what your writing itself reveals.</p>
+        <h2>The honest caveats</h2>
+        <ul>
+          <li><strong>The host.</strong> The site runs on Cloudflare. Like any web host, Cloudflare can see connection metadata (your IP address, the time and which pages you request) whatever this site does. That is outside the site’s control.</li>
+          <li><strong>Translation.</strong> Pieces are translated by Cloudflare Workers AI, on the same host as the site. Only the published text of pieces is sent to it, never anything about readers.</li>
+          <li><strong>The spam check.</strong> The submit form (and only the form) loads Cloudflare Turnstile from <span class="mark">challenges.cloudflare.com</span>, which sees your IP address and browser while it checks you are not a bot. Readers who never open the form never load it.</li>
+          <li><strong>Rate limiting.</strong> To slow down spam, submissions are counted per connection for an hour. The counter is keyed by a hash of your IP address that changes every day, is held only in temporary memory (or Cloudflare’s short-lived key-value store), and is never written to the database.</li>
+          <li><strong>Your browser.</strong> Your light/dark, language and map choices are kept in this browser, and so is your herd: in effect a list of the pieces you have read, visible to anyone using the same browser. “Start a new herd” in the shepherd panel clears it. If you log in, the browser also keeps a key that proves it is your shepherd, until you log out (which clears the herd from that browser too). An unsent draft is kept only until you close the tab. Nothing is sent anywhere unless you submit a piece or use a shepherd account.</li>
+        </ul>
+        <p>If you need strong anonymity (if being identified could put you at risk), use <a href="https://www.torproject.org/" rel="noopener nofollow" referrerpolicy="no-referrer">Tor Browser</a>. This site works fully in Tor Browser at the “Safer” security level; it doesn’t depend on WebGL or other features Tor restricts. Think too about what your writing itself reveals.</p>
 
-      <h2>How links are drawn</h2>
-      <p>On this map an arrow means ideas carried from one piece into another: the later piece <em>critiques</em>, <em>comments on</em> or <em>builds on</em> the earlier one. Follow arrows backwards to see where an idea came from, forwards to see where it went. Ideas are allowed to loop back on themselves, and the map shows those loops. A plain line without an arrow joins pieces with <em>related ideas</em>: neither came from the other.</p>
+        <h2>How links are drawn</h2>
+        <p>On this map an arrow means ideas carried from one piece into another: the later piece <em>critiques</em>, <em>comments on</em> or <em>builds on</em> the earlier one. Follow arrows backwards to see where an idea came from, forwards to see where it went. Ideas are allowed to loop back on themselves, and the map shows those loops. A plain line without an arrow joins pieces with <em>related ideas</em>: neither came from the other.</p>
+    
+      </div>
+      <div class="i18n-block" lang="tr" data-no-i18n>
+        <h1>Hakkında</h1>
+        <p>Yaylalarda Düşünceler bir yazı haritasıdır. Her yazı bir dairedir; her ok, bir yazıdan ötekine taşınan bir fikirdir. B yazısı A yazısını eleştirdiğinde, ona yorum yaptığında ya da onun üzerine kurulduğunda, A’dan B’ye bir ok uzanır. Birbiriyle ilgili fikirler taşıyan yazılar ise oksuz, düz bir çizgiyle birleşir.</p>
+        <p>Okumak için bir yazı seçin. <strong>Önceki akışları</strong> (yukarı akıştaki her şey, onu hazırlayan fikirler) mavi; <strong>sonraki akışları</strong> (aşağı akıştaki her şey, o fikirlerin sonra vardığı yerler) turuncu; ilgili fikirleri yeşil yanar. Yazının ve kaynaklarının ardından gelen <strong>Okumaya devam</strong> listesi, ona bağlı yazıları iki yönde de sıralar: önce eleştiriler, sonra yorumlar, üzerine kurulanlar ve ilgili fikirler. Harita kendini düzenler: eleştiriler eleştirdikleri yazıya en yakın durur, ardından yorumlar, sonra onun üzerine kurulan yazılar gelir; ilgili fikirler en dışta kalır. Komşularını ve etiketlerini paylaşan yazılar birbirine doğru kayar; böylece yerleşimin kendisi de konuşmanın kaba bir haritası olur.</p>
+        <p>Yayla haritasında her yazı bir yayladır; yazı uzadıkça yayla büyür. Site sahibi yazıları elle de yerleştirebilir ve sitenin <strong>temalarının</strong> adını taşıyan nehirler çizebilir; bir temayla etiketlenen yazılar o nehrin kıyısına yerleşir. Renkler cihazınızın saatine uyar: 07:00’den 19:00’a gündüz, geri kalan saatlerde gece. Gece / Gündüz düğmesi bir sonraki değişime kadar geçiş yapar. Sitenin iki görünümü var, klasik ve 8-bit; yanındaki düğme ikisi arasında geçiş yapar ve seçiminizi bu tarayıcıda hatırlar. Haritanızda, sonuna kadar okuduğunuz yazıların adları soluklaşır.</p>
+        <p>Site iki dilde: İngilizce ve Türkçe. Sağ üstteki EN / TR düğmesi sayfadaki her sözcüğü değiştirir ve seçiminiz bu tarayıcıda hatırlanır. Öteki dilde yazılmış yazılar makineyle çevrilir; aslını gösteren bir düğme de vardır. Her yazı, ilk hangi dilde yayımlandığını söyler.</p>
+
+        <h2>Çobanınız</h2>
+        <p>Yayla haritasında siz bir çobansınız. Bir yazıyı açtığınızda çobanınız patikalar boyunca onun yaylasına doğru yola çıkar ve siz metinde ne kadar ilerlediyseniz o kadar yol alır; aynı çoban yazının yanındaki şeritten de aşağı yürür. Yazıyı sonuna kadar okuyun: şeridin dibindeki “+1” yanar ve oradan bir hayvan (bir koyun, bir inek ya da bir keçi) sürünüze katılır. Hayvanlar göz gezdirenlere değil, okuyanlara katılır: sayfa, yazının önünüzde ne kadar süre açık kaldığını sayar ve hayvan yalnızca dakikada 333 sözcüğün altındaki bir okuma hızında katılır. Sona daha erken varırsanız hayvan sizi orada bekler. Bu sayım tarayıcınızda kalır. Bir kaynağı açtığınızda çobanınız onun köyüne yönelir.</p>
+        <p>Haritanın sağ üstündeki çoban paneli sürünüzü, her hayvan türünden kaç tane olduğuyla birlikte gösterir; çobanınızın şapkasını ve giysilerini de oradan seçersiniz. Sürünüzü kullandığınız her cihazda tutmak için orada bir kullanıcı adı ve parolayla bir çoban oluşturun, sonra öteki cihazlarınızda bu ikisiyle giriş yapın.</p>
+
+        <h2>Burada yazmak</h2>
+        <p>Herkes yazı gönderebilir. E-posta adresi istenmez. Her yazı için bir takma ad seçin: gerçek adınız, bir mahlas ya da “Anonymous”. Yeni yazılar görünmeden önce site sahibinin onayını bekler. Formdaki <strong>Bağlantılar</strong> yazınızı haritadaki başka yazılara bağlar: her biri için türü (eleştiri, yorum, üzerine kurma ya da ilgili fikirler) seçin ve yazıyı aramayla bulun. Etiketlerin altında sitenin temalarından istediğinizi seçebilirsiniz. Hangi dilde yazdığınızı da belirtin: öteki dilin okurları bir makine çevirisi okur.</p>
+        <p>İsterseniz bir yazıyı parolayla <strong>imzalayabilirsiniz</strong>. O zaman takma adınız <strong>çobanınızın kullanıcı adı</strong> olur: ilk seferde bu adla bir çoban oluşturulur; sonrasında yalnızca aynı parola o adla imza atabilir. Çobanınızla giriş yaptıysanız yazılarınız sizin için imzalanır. Site her çobana <span class="mark">◆K3F9QX2A</span> gibi kısa bir işaret verir; bu işaret gizli bir anahtarla üretildiği için başkası onu kopyalayamaz ya da çıkaramaz. Böylece okurlar, kim olduğunuzu öğrenmeden hangi yazıların aynı yazara ait olduğunu görebilir. Bir çobanın kullanıcı adı imzasız yazılar için kullanılamaz.</p>
+        <p>Aynı parola (ya da çobanınızla giriş yapmış olmak), yayımlanmış bir yazıyı <strong>düzenlemenizi</strong> (düzenleme, yayımlanmış sürümün yerini almadan önce onaylanır) ya da <strong>geri çekmenizi</strong> (hemen) sağlar. Lütfen parolanızı bir yere not edin. Kaybederseniz site sahibine sorun; o, parolayı okuyabilir (aşağıya bakın).</p>
+        <p>Dört beş ilgisiz sözcükten oluşan uzun bir parola kullanın ve <strong>başka bir yerde kullandığınız bir şifreyi asla yeniden kullanmayın</strong>: site sahibi onu görebilir.</p>
+
+        <h2>Bu sitenin topladıkları</h2>
+        <ul>
+          <li>Gönderdikleriniz: başlık, takma ad, hangi dilde yazıldığı, özet, etiketler, metnin kendisi ya da ona bir bağlantı ve bağlandığı yazılar (notlarınızla birlikte).</li>
+          <li>Gönderildiği <strong>tarih</strong> (yalnızca gün, saat yok).</li>
+          <li>İmzaladıysanız: herkese açık işaret, doğru parolanın yazıyı düzenlemesine izin veren anahtarlı bir özet (hash) ve onu hangi çobanın imzaladığı.</li>
+          <li>Yalnızca <strong>bir çoban oluşturursanız</strong> (çoban panelinde ya da bir yazıyı imzalayarak): kullanıcı adı, <strong>parolanız</strong>, sonuna kadar okuduğunuz yazıların listesi, çobanınızın durduğu yer, çobanınızın şapkası ve giysileri, oluşturulduğu ve en son değiştirildiği tarihler. Parola siteye gönderilir ve <strong>şifrelenmiş</strong> olarak saklanır; <strong>site sahibi onu okuyabilir</strong>, böylece kaybederseniz size yardım edebilir. Çobanınızı istediğiniz zaman panelden silebilirsiniz: sürü, kıyafet ve parola silinir, kullanıcı adı yeniden boşa çıkar (imzaladığınız yazılar yayında kalır).</li>
+          <li>Yazıların öteki dile <strong>makine çevirileri</strong>; yazılarla birlikte saklanır, bir yazı düzenlendiğinde ya da kaldırıldığında silinir.</li>
+        </ul>
+
+        <h2>Toplamadıkları</h2>
+        <ul>
+          <li>Seçtiğiniz takma ad ya da kullanıcı adı dışında e-posta adresi ya da isim yok. Çoban hesabı isteğe bağlıdır; okumak için hiçbiri gerekmez.</li>
+          <li>Hiçbir şeyle birlikte IP adresi, tarayıcı bilgisi (user agent) ya da kesin zaman damgası saklanmaz.</li>
+          <li>Çerez yok, analitik yok, izleme pikseli yok, reklam yok.</li>
+          <li>Harita ve okuma sayfalarında üçüncü taraf yazı tipi ya da betik yok. Yazı tipleri bu siteden sunulur; yazılardaki görseller yüklenmez, çünkü başka bir sunucuya kimin okuduğunu söylerler.</li>
+        </ul>
+
+        <h2>Dürüst uyarılar</h2>
+        <ul>
+          <li><strong>Barındırıcı.</strong> Site Cloudflare üzerinde çalışır. Her web barındırıcısı gibi Cloudflare da, bu site ne yaparsa yapsın, bağlantı üst verilerini (IP adresiniz, saat ve hangi sayfaları istediğiniz) görebilir. Bu, sitenin denetimi dışındadır.</li>
+          <li><strong>Çeviri.</strong> Yazılar, sitenin de barındırıldığı Cloudflare’in Workers AI hizmetiyle çevrilir. Ona yalnızca yazıların yayımlanmış metni gönderilir; okurlarla ilgili hiçbir şey gönderilmez.</li>
+          <li><strong>İstenmeyen ileti denetimi.</strong> Gönderim formu (ve yalnızca form) <span class="mark">challenges.cloudflare.com</span> adresinden Cloudflare Turnstile’ı yükler; Turnstile, bot olmadığınızı denetlerken IP adresinizi ve tarayıcınızı görür. Formu hiç açmayan okurlar onu hiç yüklemez.</li>
+          <li><strong>Hız sınırı.</strong> İstenmeyen gönderimleri yavaşlatmak için gönderimler bir saat boyunca bağlantı başına sayılır. Sayaç, IP adresinizin her gün değişen bir özetiyle (hash) anahtarlanır, yalnızca geçici bellekte (ya da Cloudflare’in kısa ömürlü anahtar-değer deposunda) tutulur ve veritabanına asla yazılmaz.</li>
+          <li><strong>Tarayıcınız.</strong> Açık/koyu, dil ve harita seçimleriniz bu tarayıcıda tutulur; sürünüz de öyle: aslında okuduğunuz yazıların bir listesidir ve aynı tarayıcıyı kullanan herkes onu görebilir. Çoban panelindeki “Yeni bir sürü başlat” onu temizler. Giriş yaparsanız tarayıcı, çıkış yapana kadar onun sizin çobanınız olduğunu kanıtlayan bir anahtar da tutar (çıkış yapmak sürüyü de o tarayıcıdan temizler). Gönderilmemiş bir taslak yalnızca sekmeyi kapatana kadar tutulur. Bir yazı göndermedikçe ya da bir çoban hesabı kullanmadıkça hiçbir yere hiçbir şey gönderilmez.</li>
+        </ul>
+        <p>Güçlü bir anonimliğe ihtiyacınız varsa (tanınmanız sizi riske atabilecekse) <a href="https://www.torproject.org/" rel="noopener nofollow" referrerpolicy="no-referrer">Tor Browser</a> kullanın. Bu site, Tor Browser’da “Safer” (Daha güvenli) güvenlik düzeyinde tümüyle çalışır; WebGL’e ya da Tor’un kısıtladığı başka özelliklere dayanmaz. Yazdıklarınızın kendisinin ne ele verdiğini de düşünün.</p>
+
+        <h2>Bağlantılar nasıl çizilir</h2>
+        <p>Bu haritada bir ok, bir yazıdan ötekine taşınan fikirler demektir: sonraki yazı öncekini <em>eleştirir</em>, ona <em>yorum yapar</em> ya da onun <em>üzerine kurulur</em>. Bir fikrin nereden geldiğini görmek için okları geriye, nereye gittiğini görmek için ileriye doğru izleyin. Fikirlerin kendi üzerine dönmesine izin verilir ve harita bu döngüleri gösterir. Oksuz düz bir çizgi, <em>ilgili fikirler</em> taşıyan yazıları birleştirir: hiçbiri ötekinden gelmemiştir.</p>
+      </div>
     </main>
   </div>
 </body>

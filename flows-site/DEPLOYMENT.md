@@ -10,7 +10,8 @@ this site's own deployment.
 |---|---|
 | Pages project | `thought-flows`, connected to GitHub `samizehir/flow-map`. Builds `main` from root directory `flows-site`, output `public`, no build command. **Every push to `main` redeploys.** Preview builds (other branches) are **off**: they would share the live database. |
 | D1 database | `thought-flows`, ID `20e6da71-803d-4553-aa29-56283bce68c3`, bound as `DB` through `wrangler.toml`. Tables and the 12 sample pieces were created on first run. |
-| Turnstile widget | `Thought Flows`, Managed, hostname `thought-flows.pages.dev`, site key `0x4AAAAAAGhKLGe3qqnqZBpg` (in `wrangler.toml`). |
+| Workers AI | Bound as `AI` under `[env.production.ai]` in `wrangler.toml`, for machine translation of pieces (English ↔ Turkish). Free daily allowance; nothing to set up. Settings under `[env.production]` are not inherited from the top of the file, so the D1 binding and `[vars]` are repeated there; a unit test checks the two stay the same. |
+| Turnstile widget | `Thought Flows` (the site's old name; renaming it is optional), Managed, hostname `thought-flows.pages.dev`, site key `0x4AAAAAAGhKLGe3qqnqZBpg` (in `wrangler.toml`). |
 | Secrets (Production) | `ADMIN_KEY`, `TURNSTILE_SECRET` and `SIGNING_SECRET`, set through the API. `/admin` Setup shows every item ticked. `SIGNING_SECRET` must never change: every author's mark, every shepherd login and the stored passphrases depend on it. To change `ADMIN_KEY`, edit it under the project's Settings → Variables and Secrets, then redeploy. |
 | Cloudflare API token | Custom token "Plateau": Cloudflare Pages Edit, D1 Edit, Turnstile Edit, Account Settings Read. Saved as a network secret for `api.cloudflare.com` on the cloud environment **flow-map**, which also allows `thought-flows.pages.dev` so a session can check the live site. Revoke it in Cloudflare → My Profile → API Tokens whenever you like. |
 
@@ -31,7 +32,12 @@ linking works against the live database.
    paint their rivers and place pieces by hand. For a site with painted rivers only,
    untick "the map's own rivers too" there.
 
-The database changes for word counts and the map document need no action: the
+After the languages update deploys, open the site and switch to **TR**: the first
+visit translates the sample titles (a few seconds), and opening a piece translates
+it. If pieces stay in English with "Not translated yet", check the latest
+deployment's Functions log for `translation failed`.
+
+The database changes for word counts, the map document and the languages (a `lang` column, the `translations` table) need no action: the
 first request after a deploy adds the `words` column and counts the words of
 existing pieces, and the map document is created on the first save.
 

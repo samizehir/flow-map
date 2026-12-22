@@ -395,6 +395,7 @@ function row(a, actions) {
       a.sample ? h('span', { class: 'badge', text: 'sample' }) : null,
       ' ',
       a.has_revision ? h('span', { class: 'badge', text: 'edit waiting' }) : null,
+      a.lang === 'tr' ? h('span', { class: 'badge', text: 'Turkish', title: 'Written in Turkish; English readers get a machine translation' }) : null,
       h('div', { class: 'hint' }, byline(a), ` · ${formatDate(a.created_at)}`),
       signedBy(a),
     ),
