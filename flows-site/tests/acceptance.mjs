@@ -1084,6 +1084,44 @@ try {
   await dn.click('#legend-toggle');
   const key1 = await keyState();
   check('The key is closed at first and opens when pressed', key0.expanded === 'false' && key0.hidden && key1.expanded === 'true' && !key1.hidden, JSON.stringify([key0, key1]));
+  // A piece read to the end is toned down on the map, plateau and title.
+  await dn.goto(BASE + '/a/sample0004');
+  await dn.waitForSelector('.reader-title');
+  await dn.evaluate(() => (window.__flows.state.reading.activeMs += 60000));
+  await dn.evaluate(() => {
+    const b = document.querySelector('#drawer-body');
+    b.scrollTop = b.scrollHeight;
+  });
+  await dn.waitForFunction(() => document.querySelector('#herd-count').textContent === '1');
+  check('…but not while it is the piece being read', (await dn.locator('.node.is-read').count()) === 0);
+  await dn.keyboard.press('Escape');
+  await dn.click('#layer-plateau');
+  await dn.waitForSelector('.plateau.is-read');
+  const dulled = await dn.evaluate(() => ({
+    plateaus: [...document.querySelectorAll('.plateau.is-read')].map((el) => el.dataset.id),
+    filter: getComputedStyle(document.querySelector('.plateau.is-read')).filter,
+    title: getComputedStyle(document.querySelector('.node.is-read .node-label')).fillOpacity,
+    other: getComputedStyle(document.querySelector('.node:not(.is-read) .node-label')).fillOpacity,
+  }));
+  check('A piece read to the end is toned down on the map, plateau and title', dulled.plateaus.join() === 'sample0004' && dulled.filter.includes('saturate') && Number(dulled.title) < Number(dulled.other), JSON.stringify(dulled));
+  // The reader's animals carry a thin black outline.
+  await dn.click('#shepherd-button');
+  check('The herd row has no sentence above it, and its animals are outlined', (await dn.locator('.sp-head p').count()) === 0 && (await dn.$eval('.sp-animal svg', (el) => getComputedStyle(el).filter)).includes('drop-shadow'));
+  await dn.click('#shepherd-button');
+  // Classic or 8-bit: a switch in the top bar, remembered in this browser.
+  await dn.click('.look-toggle');
+  await dn.waitForURL((u) => u.pathname === '/8bit/');
+  await dn.waitForSelector('.node');
+  check('The 8-bit switch opens the 8-bit map, and the read piece is toned down there too', (await dn.locator('.plateau.is-read[data-id="sample0004"]').count()) === 1);
+  await dn.goto(BASE + '/a/sample0001');
+  await dn.waitForURL((u) => u.pathname === '/8bit/a/sample0001');
+  check('…a classic address then opens in 8-bit, on the same piece', (await dn.locator('.reader-title').textContent()) === 'Follow the actors');
+  await dn.goto(BASE + '/8bit/about');
+  await dn.click('.look-toggle');
+  await dn.waitForURL((u) => u.pathname === '/about');
+  await dn.goto(BASE + '/');
+  await dn.waitForSelector('.node');
+  check('…and the Classic switch brings it back for good', new URL(dn.url()).pathname === '/' && (await dn.evaluate(() => localStorage.getItem('tf-look'))) === 'classic');
   await dctx.close();
 
   // The admin's map: themes, a painted river, placed pieces.

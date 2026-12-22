@@ -727,10 +727,14 @@ function wearOutfit() {
   rail.setOutfit(herd.outfit);
 }
 
+/** Pieces read to the end are toned down on the map. */
+const markRead = () => map.setRead(herd ? herd.animals().map((a) => a.id) : []);
+
 function startHerd(config) {
   herd = createHerd({
     onChange: (event) => {
       map.shepherd.setHerd(herd.animals());
+      markRead();
       wearOutfit();
       panel?.render();
       if (event?.loggedOut) notice('You’ve been logged out of your shepherd here (it was deleted, or its passphrase changed). Your herd is still in this browser.');
@@ -747,13 +751,16 @@ function startHerd(config) {
     onLogout: () => {
       map.shepherd.clear();
       map.shepherd.setHerd([]);
+      markRead();
     },
     onReset: () => {
       map.shepherd.clear();
       map.shepherd.setHerd([]);
+      markRead();
     },
   });
   map.shepherd.setHerd(herd.animals());
+  markRead();
   wearOutfit();
   // Back where the shepherd last stood (shown once the landscape is drawn).
   if (herd.at) map.shepherd.placeAt(herd.at);

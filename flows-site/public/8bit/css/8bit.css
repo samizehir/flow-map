@@ -1549,9 +1549,6 @@ input[type='radio'] {
   font-size: 11px;
   line-height: 1.4;
 }
-.sp-head p {
-  font-size: 16px;
-}
 .sp-head .shepherd-avatar {
   border: 3px solid var(--ink);
   background: var(--px-low);
@@ -1769,6 +1766,13 @@ input[type='radio'] {
   }
   .sp-name {
     font-size: 8px;
+  }
+}
+
+/* Touch screens: top bar links big enough to tap. */
+@media (pointer: coarse) {
+  .topbar .nav-link {
+    min-height: 44px;
   }
 }
 

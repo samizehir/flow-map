@@ -77,6 +77,8 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
   let mapDoc = { autoRivers: true, themes: [], rivers: [], positions: {} };
   // The map editor, when the admin has it open: { tool: 'move' | 'paint' | 'erase', onPlace, onRelease, onPaint, onErase }.
   let editing = null;
+  // Pieces this reader has read to the end: toned down on the map.
+  let readIds = new Set();
   const themeName = (id) => mapDoc.themes.find((th) => th.id === id)?.name || '';
   /** Painted rivers in layout coordinates, named by theme, for the layout's valley force. */
   const layoutRivers = () => mapDoc.rivers.map((r) => ({ theme: themeName(r.theme), points: r.points.map(([x, y]) => ({ x, y })) })).filter((r) => r.theme);
@@ -597,6 +599,9 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
       c.toggle('is-down', down);
       c.toggle('is-related', rel);
       c.toggle('is-faded', Boolean(faded));
+      // Read already: toned down, unless it's the selection or part of its lineage.
+      const read = readIds.has(n.id) && !isSel && !up && !down && !rel;
+      c.toggle('is-read', read);
       n.el.setAttribute('aria-pressed', isSel ? 'true' : 'false');
       if (n.plateauEl) {
         const pc = n.plateauEl.classList;
@@ -605,6 +610,7 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
         pc.toggle('is-down', down);
         pc.toggle('is-related', rel);
         pc.toggle('is-faded', Boolean(faded));
+        pc.toggle('is-read', read);
       }
     }
     for (const e of edges) {
@@ -1103,6 +1109,11 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
     setMapDoc(doc, { animate = true } = {}) {
       if (index) setData(index, { animate, map: doc });
       else mapDoc = { autoRivers: doc.autoRivers !== false, themes: doc.themes || [], rivers: doc.rivers || [], positions: doc.positions || {} };
+    },
+    /** The ids of the pieces this reader has read: their plateaus and names are toned down. */
+    setRead(ids) {
+      readIds = new Set(ids);
+      applyState();
     },
     /** The map editor: handlers, or null to close it. */
     setEditing(next) {

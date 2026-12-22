@@ -49,12 +49,6 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
     document.documentElement.style.setProperty('--shepherd-room', `${button.offsetWidth + 10}px`);
   }
 
-  function tally() {
-    const n = herd.count;
-    return n
-      ? `${plural(n, 'animal')}, one for every piece read to the end at a reading pace (under 333 words a minute).`
-      : 'Read a piece to the end at a reading pace (under 333 words a minute) and an animal joins your herd.';
-  }
 
   /** Every kind of animal with how many of it the herd has: a picture, then ×n. */
   function herdByKind() {
@@ -87,7 +81,6 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
         { class: 'sp-head' },
         shepherdAvatar(herd.outfit, { size: 46 }),
         h('h2', {}, account ? account.username : 'Your shepherd', account?.signature ? h('span', { class: 'mark', text: ` ◆${account.signature}` }) : null),
-        h('p', { text: tally() }),
       ),
       herdByKind(),
     );

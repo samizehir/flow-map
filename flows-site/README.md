@@ -17,6 +17,8 @@ blue, everything downstream orange, related ideas green, and the rest fades.
 - **References as a quiet sub-layer.** The sources a piece cites (web pages, PDFs, DOIs) appear as small marks beside it, with dotted ties. Hover one to see it and open it; `[1]`-style citations in the text link straight to them. A source cited by several pieces is one shared mark between them.
 - **The map arranges itself, and you can arrange it.** Linked pieces, and pieces that share neighbours and tags, drift together. The layout is the same on every visit and only changes when content does. Only you, the admin, can move pieces by hand (in the **map editor**); pieces you place stay put for everyone.
 - **Themes and their rivers.** You keep a list of themes; writers can pick them as tags. In the map editor you paint a river for a theme, named after it, and pieces with that theme settle in its valley. The map's own rivers can stay or be switched off.
+- **Two looks.** Classic, or 8-bit pixel art; a switch in the top bar flips between them and remembers the choice.
+- **What you've read fades.** Pieces a reader has read to the end are toned down on their map (greyer plateau, fainter title), so what's left to read stands out.
 - **Day and night by the reader's clock.** Day 07:00–19:00, night otherwise, on the reader's device; the Night/Day button switches until the next change.
 - **Private by design.** No IP addresses, user agents, cookies, analytics or third-party fonts. It works in Tor Browser.
 
@@ -120,7 +122,7 @@ go live at once and the map flies to them.
 
 | Who | Where | What |
 |---|---|---|
-| Readers | `/` | Pan (drag, also over a piece), zoom (wheel, pinch, + / −), fit to screen, search (press `/`), filter by tag or author, click a plateau (or circle) to read. The piece opens on the right two thirds of the screen (a sheet from the bottom on phones). **Key** (bottom left) opens the legend; it starts closed. **Night / Day** switches the colours until the clock next changes them (day is 07:00–19:00 on the reader's device). |
+| Readers | `/` | Pan (drag, also over a piece), zoom (wheel, pinch, + / −), fit to screen, search (press `/`), filter by tag or author, click a plateau (or circle) to read. The piece opens on the right two thirds of the screen (a sheet from the bottom on phones). **Key** (bottom left) opens the legend; it starts closed. Pieces you have read to the end are toned down. **Night / Day** switches the colours until the clock next changes them (day is 07:00–19:00 on the reader's device). |
 | Readers | **Read on** (end of a piece) | The pieces connected to this one, grouped Critique, Comment, Builds on, Related ideas. In each group, pieces responding to this one come before the ones it responds to; each says which way (↳ / ↰), who wrote it and the "how" note. Click one to read it. |
 | Readers | scroll rail (right of a piece) | The reader's shepherd walks down it as they scroll; drag it or click it to jump. The "+1" and animal at the bottom light up on reaching the end, as the map's counter shows "+1". Faster than 333 words a minute, the animal blinks and waits until enough reading time has passed. |
 | Readers | **shepherd panel** (top right of the map) | The username once logged in, and the herd count. Opens to show the herd by kind (each animal "×n"), create a shepherd (username + passphrase, 8+ characters) or log in on another device, choose the hat (straw, felt, flat cap, woolly, none) and the hat, tunic and cloak colours, log out, delete the shepherd, or start a new herd. |
@@ -132,7 +134,7 @@ go live at once and the map flies to them.
 | You | `/admin` | Approve / reject / edit / delete submissions, apply or discard proposed edits (with a line-by-line diff), unpublish or delete published pieces, remove or reload samples. **Map**: add, rename (the tag is renamed on every piece) and remove themes, switch the map's own rivers on or off, and open the **map editor**. **Shepherds** lists every account with its pieces and herd, shows a passphrase on request, and deletes accounts. |
 | You | `/?edit` (or `/8bit/?edit`), from **Map** on `/admin` | The **map editor**, in the tab where you entered the admin key. **Move pieces**: drag a piece to place it; double-click a placed piece to release it to the layout; **Pin all where they are** / **Release all**. **Paint a river**: choose a theme (or add one) and drag across the map; painting again replaces that theme's river. **Erase a river**: click a painted river. **The map's own rivers too** keeps or drops the automatic ones. Nothing changes for readers until **Save**. |
 | Everyone | `/about` | Plain statement of what is and isn't collected. |
-| Everyone | `/8bit/` | **Test redesign**, 8-bit look: the same pieces, shepherds and API, drawn as pixel art (NES-style palette, Press Start 2P and VT323 pixel fonts, IBM Plex Mono for reading). Pieces at `/8bit/a/<id>`, the form at `/8bit/submit`, About at `/8bit/about`; **Classic** in its top bar returns to `/`. |
+| Everyone | `/8bit/` | **The 8-bit look**: the same pieces, shepherds and API, drawn as pixel art (NES-style palette, Press Start 2P and VT323 pixel fonts, IBM Plex Mono for reading). Pieces at `/8bit/a/<id>`, the form at `/8bit/submit`, About at `/8bit/about`. **8-bit** / **Classic** in the top bar (next to Night / Day) switches looks on the same page and is remembered in the browser: after choosing 8-bit, classic addresses (including shared `/a/<id>` links) open in 8-bit (`public/js/look.js`, `localStorage` `tf-look`). |
 
 ---
 
@@ -150,6 +152,7 @@ flows-site/
 │   │   ├── editor.js       the admin's map editor (/?edit): place pieces, paint and erase rivers, save
 │   │   ├── words.js        word counts (shared with the server)
 │   │   ├── theme.js        day / night by the device's clock, with a switch until the next change
+│   │   ├── look.js         the classic / 8-bit switch, remembered in the browser
 │   │   ├── terrain.js      the plateau layer's landscape as geometry: plateaus, paths, rivers, mountains (unit-tested)
 │   │   ├── plateau.js      drawing the landscape: plateaus, animals, villages, bridges, rivers, mountains
 │   │   ├── layout.js       force simulation (d3-force) and its parameters
@@ -334,7 +337,8 @@ counts once. The herd trails behind the shepherd and gathers round when they
 stop; past 24 animals the rest are shown as a count. In the network view
 there is no shepherd, but reading still earns animals.
 
-The shepherd panel lists the herd by kind, each animal drawn with "×n"
+The shepherd panel lists the herd by kind, each animal drawn (with a thin
+black outline, as on the rail) with "×n"
 (sheep ×3, cow ×1, goat ×0), ready for more kinds of animal to collect later.
 
 Beside the article, the browser's scrollbar is replaced by a **rail**: the
@@ -444,7 +448,7 @@ backend and keep the rest of the front end as it is.
 
 ## Notes and choices
 
-**The 8-bit test version (`public/8bit/`).** A parallel copy that leaves the original's files alone. `public/8bit/index.html` and `about.html` load the original `/css/site.css` and then `/8bit/css/8bit.css`, which only overrides the look. The logic modules (`api`, `dom`, `graph`, `layout`, `terrain`, `reader`, `form`, `herd`, `outfit`, `sources`, `editor`, `words`, `theme`) are imported straight from `/js/`, so the map editor, themes, day/night and the reading pace work the same in both. Only the drawing modules are copied under `public/8bit/js/`: `pixels.js` (sprite and grid helpers), `plateau.js` (pixel plateaus with a darker rim, paths, rivers, painted rivers and their names, mountains, villages, bridges, animals), `shepherd.js` (the sprite shepherd), `map.js` (square tiles, pixel labels), and `app.js`, `rail.js`, `shepherd-panel.js` (base path `/8bit`, pixel sprites). `public/_redirects` serves `/8bit/a/*` and `/8bit/submit` from the 8-bit index page. The pixel and reading fonts are self-hosted in `public/fonts/` (OFL, see `PIXEL-FONTS-LICENSE.txt`). Delete `public/8bit/` and `public/_redirects` to remove it; links the reader copies (and the form's messages) still use the canonical `/a/<id>` addresses, because `reader.js` and `form.js` are shared.
+**The 8-bit test version (`public/8bit/`).** A parallel copy that leaves the original's files alone. `public/8bit/index.html` and `about.html` load the original `/css/site.css` and then `/8bit/css/8bit.css`, which only overrides the look. The logic modules (`api`, `dom`, `graph`, `layout`, `terrain`, `reader`, `form`, `herd`, `outfit`, `sources`, `editor`, `words`, `theme`) are imported straight from `/js/`, so the map editor, themes, day/night and the reading pace work the same in both. Only the drawing modules are copied under `public/8bit/js/`: `pixels.js` (sprite and grid helpers), `plateau.js` (pixel plateaus with a darker rim, paths, rivers, painted rivers and their names, mountains, villages, bridges, animals), `shepherd.js` (the sprite shepherd), `map.js` (square tiles, pixel labels), and `app.js`, `rail.js`, `shepherd-panel.js` (base path `/8bit`, pixel sprites). `public/_redirects` serves `/8bit/a/*` and `/8bit/submit` from the 8-bit index page. The pixel and reading fonts are self-hosted in `public/fonts/` (OFL, see `PIXEL-FONTS-LICENSE.txt`). Delete `public/8bit/`, `public/_redirects`, `public/js/look.js` and the **8-bit** links (with their `look.js` script tags) in `public/index.html` and `about.html` to remove it; links the reader copies (and the form's messages) still use the canonical `/a/<id>` addresses, because `reader.js` and `form.js` are shared.
 
 - **Edits are moderated.** An author's edit to a published piece is stored as a
   pending revision; the published version stays up until you apply it. Otherwise

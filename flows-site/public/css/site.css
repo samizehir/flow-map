@@ -2079,7 +2079,6 @@ select {
     padding: 5px 9px 6px;
     font-size: 11px;
   }
-  .legend-title,
   .legend-count,
   .lg-hub-item {
     display: none;
@@ -3386,7 +3385,6 @@ select {
   margin-bottom: 10px;
 }
 .sp-head .shepherd-avatar {
-  grid-row: span 2;
   padding: 4px 6px 0;
   border: 1px solid var(--rule-strong);
   background: var(--pl-low);
@@ -3394,11 +3392,6 @@ select {
 .sp-head h2 {
   margin: 0;
   font: 600 19px/1.2 var(--serif);
-}
-.sp-head p {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 14.5px;
 }
 /* The herd by animal: a picture of each kind, then how many. */
 .sp-herd {
@@ -3425,7 +3418,16 @@ select {
   opacity: 0.4;
 }
 .sp-animal.is-none svg {
-  filter: grayscale(1);
+  filter: grayscale(1) var(--animal-outline);
+}
+/* A thin black outline round the reader's animals (on the rail and in the panel),
+   so they stand out against any background. */
+:root {
+  --animal-outline: drop-shadow(1px 0 0 #000) drop-shadow(-1px 0 0 #000) drop-shadow(0 1px 0 #000) drop-shadow(0 -1px 0 #000);
+}
+.rail-goal svg,
+.sp-animal svg {
+  filter: var(--animal-outline);
 }
 .shepherd-card h3 {
   margin: 14px 0 6px;
@@ -3617,7 +3619,8 @@ select {
 }
 .rail-goal svg {
   display: block;
-  opacity: 0.55;
+  overflow: visible;
+  opacity: 0.8;
 }
 .rail-goal.is-reached {
   border: 1px solid var(--ink);
@@ -3898,4 +3901,30 @@ body.is-editing-map .shepherd-panel {
 }
 :root[data-theme='dark'] .river-name-text {
   fill: #a9d8f2;
+}
+
+/* --- pieces the reader has read: toned down, so what's left to read stands out ------- */
+.plateau.is-read {
+  filter: saturate(0.3) brightness(1.03);
+}
+:root[data-theme='dark'] .plateau.is-read {
+  filter: saturate(0.3) brightness(0.82);
+}
+.node.is-read .node-label {
+  fill-opacity: 0.5;
+}
+.map.layer-plateau .node.is-read .node-mark {
+  stroke-opacity: 0.4;
+}
+.map.layer-network .node.is-read .node-dot,
+.map.layer-network .node.is-read .node-ring {
+  opacity: 0.4;
+}
+.node.is-read:hover .node-label,
+.node.is-read.is-focus .node-label {
+  fill-opacity: 1;
+}
+.lg-read {
+  opacity: 0.5;
+  filter: saturate(0.3);
 }
