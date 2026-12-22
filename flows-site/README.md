@@ -129,6 +129,7 @@ go live at once and the map flies to them.
 | Authors | reader → **Edit or withdraw** | Logged in as the shepherd who signed the piece, nothing to enter; otherwise the pen name's passphrase. Proposes an edit (goes to the admin) or withdraws the piece (immediate). |
 | You | `/admin` | Approve / reject / edit / delete submissions, apply or discard proposed edits (with a line-by-line diff), unpublish or delete published pieces, remove or reload samples. **Shepherds** lists every account with its pieces and herd, shows a passphrase on request, and deletes accounts. |
 | Everyone | `/about` | Plain statement of what is and isn't collected. |
+| Everyone | `/8bit/` | **Test redesign**, 8-bit look: the same pieces, shepherds and API, drawn as pixel art (NES-style palette, Press Start 2P and VT323 pixel fonts, IBM Plex Mono for reading). Pieces at `/8bit/a/<id>`, the form at `/8bit/submit`, About at `/8bit/about`; **Classic** in its top bar returns to `/`. |
 
 ---
 
@@ -407,6 +408,8 @@ backend and keep the rest of the front end as it is.
 ---
 
 ## Notes and choices
+
+**The 8-bit test version (`public/8bit/`).** A parallel copy that leaves the original's files alone. `public/8bit/index.html` and `about.html` load the original `/css/site.css` and then `/8bit/css/8bit.css`, which only overrides the look. The logic modules (`api`, `dom`, `graph`, `layout`, `terrain`, `reader`, `form`, `herd`, `outfit`, `sources`) are imported straight from `/js/`. Only the drawing modules are copied under `public/8bit/js/`: `pixels.js` (sprite and grid helpers), `plateau.js` (pixel plateaus, cliffs, paths, rivers, mountains, villages, bridges, animals), `shepherd.js` (the sprite shepherd), `map.js` (square tiles, pixel labels), and `app.js`, `rail.js`, `shepherd-panel.js` (base path `/8bit`, pixel sprites). `public/_redirects` serves `/8bit/a/*` and `/8bit/submit` from the 8-bit index page. The pixel and reading fonts are self-hosted in `public/fonts/` (OFL, see `PIXEL-FONTS-LICENSE.txt`). Delete `public/8bit/` and `public/_redirects` to remove it; links the reader copies (and the form's messages) still use the canonical `/a/<id>` addresses, because `reader.js` and `form.js` are shared.
 
 - **Edits are moderated.** An author's edit to a published piece is stored as a
   pending revision; the published version stays up until you apply it. Otherwise

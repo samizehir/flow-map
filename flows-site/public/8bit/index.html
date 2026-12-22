@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Thought Flows · 8-bit</title>
+  <meta name="description" content="A map of writing. Every piece is a circle; every arrow is an idea carried from one piece into the next.">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/8bit/css/8bit.css">
+  <script src="/js/theme.js"></script>
+  <script type="module" src="/8bit/js/app.js"></script>
+</head>
+<body class="app eight-bit">
+  <a class="skip-link" href="#search">Skip to search</a>
+
+  <header class="topbar">
+    <div class="title-block">
+      <a class="site-title" href="/8bit/" id="site-title">Thought Flows</a>
+      <span class="tagline">a map of writing <span class="bit-badge">8-bit</span></span>
+    </div>
+    <div class="search-wrap" role="search">
+      <label class="visually-hidden" for="search">Search articles</label>
+      <input id="search" type="search" placeholder="Find a piece, a name, a tag…" autocomplete="off" spellcheck="false"
+             role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results">
+      <ul id="search-results" class="search-results" role="listbox" aria-label="Matching articles" hidden></ul>
+    </div>
+    <button id="filter-button" type="button" class="button small ghost" aria-expanded="false" aria-controls="filter-panel">Filter <span aria-hidden="true">▾</span></button>
+    <nav class="topnav" aria-label="Site">
+      <a href="/8bit/submit" class="button small primary">Submit</a>
+      <a href="/8bit/about" class="nav-link">About</a>
+      <a href="/" class="nav-link" title="Back to the original design">Classic</a>
+      <a href="/admin" class="nav-link" id="admin-link" hidden>Admin</a>
+      <button id="theme-toggle" type="button" class="nav-link theme-toggle" title="Switch between day and night">Night</button>
+    </nav>
+  </header>
+
+  <div id="filter-panel" class="filter-panel" role="dialog" aria-label="Filter by tag or author" hidden></div>
+  <div id="shepherd" class="shepherd-panel">
+    <button id="shepherd-button" type="button" class="shepherd-chip" aria-expanded="false" aria-controls="shepherd-card" aria-label="Your shepherd"><span id="herd-count">0</span></button>
+    <span class="sp-plus" aria-hidden="true"></span>
+    <div id="shepherd-card" class="shepherd-card" role="dialog" aria-label="Your shepherd" hidden></div>
+    <span id="herd-announce" class="visually-hidden" role="status" aria-live="polite"></span>
+  </div>
+  <div id="active-filters" class="active-filters" hidden></div>
+
+  <main id="map" class="map-wrap" aria-label="Map"></main>
+
+  <div class="map-controls" role="group" aria-label="Map view">
+    <button id="zoom-in" type="button" class="icon-button" aria-label="Zoom in">+</button>
+    <button id="zoom-out" type="button" class="icon-button" aria-label="Zoom out">−</button>
+    <button id="zoom-fit" type="button" class="icon-button" aria-label="Fit the whole map on screen" title="Fit to screen">
+      <svg viewBox="0 0 20 20" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg>
+    </button>
+  </div>
+
+  <div id="legend" class="legend" aria-hidden="true">
+    <span class="legend-title">Key</span>
+    <span class="legend-item lg-network-only"><svg width="26" height="12" viewBox="0 0 26 12" shape-rendering="crispEdges"><path d="M1 5 H18 V7 H1 Z" class="lg-px-line"/><path d="M25 5 H23 V4 H21 V3 H18 V9 H21 V8 H23 V7 H25 Z" class="lg-head"/></svg>critique, comment, builds on</span>
+    <span class="legend-item lg-network-only"><svg width="26" height="12" viewBox="0 0 26 12" shape-rendering="crispEdges"><path d="M1 5 h4 v2 h-4 Z M8 5 h4 v2 h-4 Z M15 5 h4 v2 h-4 Z M22 5 h3 v2 h-3 Z" class="lg-px-related"/></svg>related ideas</span>
+    <span class="legend-item lg-network-only lg-plain"><svg width="14" height="14" viewBox="0 0 14 14" shape-rendering="crispEdges"><rect x="2" y="2" width="10" height="10" class="lg-origin"/></svg>starts a thread</span>
+    <span class="legend-item lg-network-only lg-plain"><svg width="14" height="14" viewBox="0 0 14 14" shape-rendering="crispEdges"><rect x="2.5" y="2.5" width="9" height="9" class="lg-ring"/></svg>builds on others</span>
+    <span class="legend-item lg-network-only lg-plain lg-hub-item"><svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="4.5" y="4.5" width="7" height="7" class="lg-ring"/><rect x="1.5" y="1.5" width="13" height="13" class="lg-ring lg-thin"/></svg>a hub</span>
+    <span class="legend-item lg-network-only lg-ref"><svg width="26" height="12" viewBox="0 0 26 12" shape-rendering="crispEdges"><path d="M2 5 h2 v2 h-2 Z M7 5 h2 v2 h-2 Z M12 5 h2 v2 h-2 Z" class="lg-px-dot"/><rect x="17" y="3" width="6" height="6" class="lg-refmark"/></svg>a reference it cites</span>
+    <span class="legend-item lg-plateau-only lg-plain"><svg width="26" height="16" viewBox="0 0 26 16" shape-rendering="crispEdges"><path d="M6 2 H20 V4 H23 V10 H3 V4 H6 Z" class="lg-px-grass"/><path d="M3 10 H23 V13 H3 Z" class="lg-px-cliff"/></svg>a piece (a plateau)</span>
+    <span class="legend-item lg-plateau-only"><svg width="26" height="12" viewBox="0 0 26 12" shape-rendering="crispEdges"><path d="M1 8 h2 v2 h-2 Z M6 7 h2 v2 h-2 Z M11 6 h2 v2 h-2 Z M16 5 h2 v2 h-2 Z M21 4 h2 v2 h-2 Z" class="lg-px-path"/></svg>a connection (a footpath)</span>
+    <span class="legend-item lg-plateau-only lg-plain"><svg width="26" height="12" viewBox="0 0 26 12" shape-rendering="crispEdges"><path d="M0 6 H6 V3 H14 V6 H20 V3 H26 V9 H20 V12 H14 V9 H6 V12 H0 Z" class="lg-px-water"/></svg>a river (the long valleys)</span>
+    <span class="legend-item lg-plateau-only lg-ref-pl"><svg width="26" height="14" viewBox="0 0 26 14" shape-rendering="crispEdges"><path d="M11 1 H15 V3 H17 V6 H9 V3 H11 Z" class="lg-px-roof"/><path d="M9 6 H17 V13 H9 Z" class="lg-px-wall"/><path d="M12 9 H14 V13 H12 Z" class="lg-px-door"/></svg>a reference (a village)</span>
+    <span class="legend-item lg-sel"><i class="lg-dot lg-up"></i>prior flows</span>
+    <span class="legend-item lg-sel"><i class="lg-dot lg-down"></i>onward flows</span>
+    <span class="legend-item lg-sel"><i class="lg-dot lg-rel"></i>related ideas</span>
+    <span class="legend-count" id="legend-count"></span>
+  </div>
+
+  <div class="layer-toggle" role="group" aria-label="How the map is drawn">
+    <button type="button" id="layer-plateau" aria-pressed="false" title="The map as a landscape of plateaus, valleys and mountains"><span class="lt-mark" aria-hidden="true">▲</span><span class="lt-text">Plateau</span></button>
+    <button type="button" id="layer-network" aria-pressed="false" title="The map as a network of circles and arrows"><span class="lt-mark" aria-hidden="true">■</span><span class="lt-text">Network</span></button>
+  </div>
+
+  <aside id="drawer" class="drawer" aria-label="Reading panel" hidden>
+    <div class="drawer-bar">
+      <button id="drawer-expand" type="button" class="sheet-handle" aria-label="Expand panel" aria-expanded="false"><span></span></button>
+      <button id="drawer-close" type="button" class="close-button" aria-label="Close panel">close <span aria-hidden="true">×</span></button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <div id="empty" class="empty-state" hidden>
+    <p>No pieces yet. Press Submit to start.</p>
+    <p><a href="/8bit/submit" class="button primary">Submit the first one</a></p>
+  </div>
+
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+  <noscript><div class="noscript">The map needs JavaScript (it works in Tor Browser at the “Safer” level). <a href="/8bit/about">About this site</a>.</div></noscript>
+</body>
+</html>

@@ -1,0 +1,1770 @@
+/*
+  Thought Flows, 8-bit edition. Loaded after /css/site.css on the pages under
+  /8bit/: it keeps the original layout and swaps the look. A limited NES-style
+  palette; two pixel fonts (Press Start 2P for titles, buttons and labels,
+  VT323 for the map and the page chrome) with IBM Plex Mono for long reading;
+  notched pixel frames instead of hairlines, hard shadows, no anti-aliased
+  shapes on the map, and stepped (not smooth) animation.
+*/
+
+@font-face {
+  font-family: 'Press Start 2P';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(/fonts/press-start-2p-latin-400-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Press Start 2P';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(/fonts/press-start-2p-latin-ext-400-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'VT323';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(/fonts/vt323-latin-400-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'VT323';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(/fonts/vt323-latin-ext-400-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Plex Mono Reading';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(/fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Plex Mono Reading';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(/fonts/ibm-plex-mono-latin-ext-400-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Plex Mono Reading';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url(/fonts/ibm-plex-mono-latin-400-italic.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Plex Mono Reading';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url(/fonts/ibm-plex-mono-latin-ext-400-italic.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Plex Mono Reading';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url(/fonts/ibm-plex-mono-latin-600-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Plex Mono Reading';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url(/fonts/ibm-plex-mono-latin-ext-600-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Plex Mono Reading';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 600;
+  src: url(/fonts/ibm-plex-mono-latin-600-italic.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Plex Mono Reading';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 600;
+  src: url(/fonts/ibm-plex-mono-latin-ext-600-italic.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* ---------- tokens: day ---------- */
+
+:root {
+  --paper: #f4f0e4;
+  --panel: #fcfcf4;
+  --ink: #101018;
+  --ink-2: #3c3c4c;
+  --ink-3: #6c6c7c;
+  --rule: #c8c4b8;
+  --rule-strong: #101018;
+  --grid: #d4d0c4;
+  --up: #0058f8;
+  --down: #e45c10;
+  --related: #00a050;
+  --critique: #d82800;
+  --comment: #ac7c00;
+  --accent: #f8b800;
+  --focus: #0058f8;
+  --danger: #d82800;
+  --ok: #00a050;
+  --shadow: rgba(16, 16, 24, 0.85);
+  --lift: 4px 4px 0 var(--shadow);
+  --start: #d82800;
+  --start-ink: #fcfcfc;
+
+  --serif: 'VT323', ui-monospace, monospace;
+  --mono: 'VT323', ui-monospace, monospace;
+  --sans: 'VT323', ui-monospace, monospace;
+  --pixel: 'Press Start 2P', ui-monospace, monospace;
+  --read: 'Plex Mono Reading', ui-monospace, monospace;
+
+  /* A notched pixel frame (9-slice): the corners lose one pixel step. */
+  --frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%23101018' fill-rule='evenodd' d='M2 0h8v2h2v8h-2v2H2v-2H0V2h2z M4 4v4h4V4z'/%3E%3C/svg%3E");
+  --frame-thin: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9' shape-rendering='crispEdges'%3E%3Cpath fill='%23101018' fill-rule='evenodd' d='M1 0h7v1h1v7H8v1H1V8H0V1h1z M3 3v3h3V3z'/%3E%3C/svg%3E");
+
+  /* The plateau layer. */
+  --px-low: #64b444;
+  --px-grass: #94dc54;
+  --px-grass-2: #b0ec74;
+  --px-tuft: #4c9c34;
+  --px-rim: #3c8428;
+  --px-cliff: #b06c34;
+  --px-cliff-foot: #6c3c1c;
+  --px-rock: #7c7c90;
+  --px-rock-light: #b8b8cc;
+  --px-rock-back: #9898ac;
+  --px-rock-line: #202030;
+  --px-snow: #fcfcfc;
+  --px-hill: #4ca434;
+  --px-hill-line: #24641c;
+  --px-hill-shine: #84cc54;
+  --px-path: #f0d8a0;
+  --px-march: #fcfcfc;
+  --px-water: #3c7cf0;
+  --px-water-bank: #1c4cb8;
+  --px-ripple: #bce4fc;
+  --px-wall: #fcf0d4;
+  --px-roof-0: #d82800;
+  --px-roof-1: #8c4c1c;
+  --px-roof-2: #3454c8;
+  --px-barn: #b43418;
+  --px-door: #3c2418;
+  --px-flag: #f8b800;
+  --px-tree: #1c8424;
+  --px-trunk: #6c3c1c;
+  --px-sail: #fcfcfc;
+  --px-ground: #d4b474;
+  --px-wool: #fcfcfc;
+  --px-hide: #fcfcfc;
+  --px-spot: #202020;
+  --px-goat: #ccb488;
+  --px-legs: #3c2c24;
+  --px-face: #3c2c24;
+  --px-eye: #000000;
+  --px-horn: #6c5c4c;
+  --px-stone: #c8c0b0;
+  --px-stone-dark: #8c8478;
+  --px-parapet: #545048;
+  --px-arch: #1c4cb8;
+  --px-skin: #f8c898;
+  --px-hair: #6c3c1c;
+  --px-banner: #fcfcf4;
+  --px-banner-ink: #101018;
+  --px-texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' shape-rendering='crispEdges'%3E%3Cpath fill='%23549c38' d='M3 4h2v2H3zM5 6h2v2H5zM17 15h2v2h-2zM19 17h2v2h-2zM9 22h2v2H9zM24 9h2v2h-2z'/%3E%3C/svg%3E");
+  --net-texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' shape-rendering='crispEdges'%3E%3Cpath fill='%23cdc8b8' d='M0 0h2v2H0z'/%3E%3C/svg%3E");
+}
+
+/* ---------- tokens: night ---------- */
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --paper: #080818;
+    --panel: #000008;
+    --ink: #fcfcfc;
+    --ink-2: #d4d4e4;
+    --ink-3: #9c9cb4;
+    --rule: #2c2c4c;
+    --rule-strong: #fcfcfc;
+    --grid: #202040;
+    --up: #3cbcfc;
+    --down: #fc9c44;
+    --related: #58d854;
+    --critique: #f87858;
+    --comment: #f8b800;
+    --accent: #f8b800;
+    --focus: #3cbcfc;
+    --danger: #f87858;
+    --ok: #58d854;
+    --shadow: rgba(60, 60, 120, 0.9);
+    --start: #d82800;
+    --start-ink: #fcfcfc;
+    --frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%23fcfcfc' fill-rule='evenodd' d='M2 0h8v2h2v8h-2v2H2v-2H0V2h2z M4 4v4h4V4z'/%3E%3C/svg%3E");
+    --frame-thin: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9' shape-rendering='crispEdges'%3E%3Cpath fill='%23fcfcfc' fill-rule='evenodd' d='M1 0h7v1h1v7H8v1H1V8H0V1h1z M3 3v3h3V3z'/%3E%3C/svg%3E");
+    --px-low: #143424;
+    --px-grass: #2c6838;
+    --px-grass-2: #347840;
+    --px-tuft: #1c4c28;
+    --px-rim: #184020;
+    --px-cliff: #5c3820;
+    --px-cliff-foot: #341c0c;
+    --px-rock: #404860;
+    --px-rock-light: #606c88;
+    --px-rock-back: #343c50;
+    --px-rock-line: #04040c;
+    --px-snow: #c4d0ec;
+    --px-hill: #1c4428;
+    --px-hill-line: #0c2414;
+    --px-hill-shine: #2c6038;
+    --px-path: #a89060;
+    --px-march: #fce8a8;
+    --px-water: #1c4888;
+    --px-water-bank: #0c2858;
+    --px-ripple: #6ca4e4;
+    --px-wall: #aca490;
+    --px-roof-0: #8c2c14;
+    --px-roof-1: #54301c;
+    --px-roof-2: #2c3c84;
+    --px-barn: #742414;
+    --px-door: #fcd868;
+    --px-flag: #c89400;
+    --px-tree: #14501c;
+    --px-trunk: #3c2414;
+    --px-sail: #c8c8c8;
+    --px-ground: #4c3c24;
+    --px-wool: #d8d8d8;
+    --px-hide: #d0d0c8;
+    --px-spot: #101010;
+    --px-goat: #8c7c5c;
+    --px-legs: #100c08;
+    --px-face: #241c14;
+    --px-horn: #403428;
+    --px-stone: #787060;
+    --px-stone-dark: #4c463c;
+    --px-parapet: #2c2a24;
+    --px-arch: #0c2858;
+    --px-skin: #d8a87c;
+    --px-banner: #000008;
+    --px-banner-ink: #fcfcfc;
+    --px-texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' shape-rendering='crispEdges'%3E%3Cpath fill='%230c2818' d='M3 4h2v2H3zM5 6h2v2H5zM17 15h2v2h-2zM19 17h2v2h-2zM9 22h2v2H9zM24 9h2v2h-2z'/%3E%3Cpath fill='%23fcfcfc' fill-opacity='.5' d='M13 2h1v1h-1z'/%3E%3C/svg%3E");
+    --net-texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' shape-rendering='crispEdges'%3E%3Cpath fill='%23242448' d='M0 0h2v2H0z'/%3E%3C/svg%3E");
+    color-scheme: dark;
+  }
+}
+:root[data-theme='dark'] {
+  --paper: #080818;
+  --panel: #000008;
+  --ink: #fcfcfc;
+  --ink-2: #d4d4e4;
+  --ink-3: #9c9cb4;
+  --rule: #2c2c4c;
+  --rule-strong: #fcfcfc;
+  --grid: #202040;
+  --up: #3cbcfc;
+  --down: #fc9c44;
+  --related: #58d854;
+  --critique: #f87858;
+  --comment: #f8b800;
+  --accent: #f8b800;
+  --focus: #3cbcfc;
+  --danger: #f87858;
+  --ok: #58d854;
+  --shadow: rgba(60, 60, 120, 0.9);
+  --start: #d82800;
+  --start-ink: #fcfcfc;
+  --frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%23fcfcfc' fill-rule='evenodd' d='M2 0h8v2h2v8h-2v2H2v-2H0V2h2z M4 4v4h4V4z'/%3E%3C/svg%3E");
+  --frame-thin: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9' shape-rendering='crispEdges'%3E%3Cpath fill='%23fcfcfc' fill-rule='evenodd' d='M1 0h7v1h1v7H8v1H1V8H0V1h1z M3 3v3h3V3z'/%3E%3C/svg%3E");
+  --px-low: #143424;
+  --px-grass: #2c6838;
+  --px-grass-2: #347840;
+  --px-tuft: #1c4c28;
+  --px-rim: #184020;
+  --px-cliff: #5c3820;
+  --px-cliff-foot: #341c0c;
+  --px-rock: #404860;
+  --px-rock-light: #606c88;
+  --px-rock-back: #343c50;
+  --px-rock-line: #04040c;
+  --px-snow: #c4d0ec;
+  --px-hill: #1c4428;
+  --px-hill-line: #0c2414;
+  --px-hill-shine: #2c6038;
+  --px-path: #a89060;
+  --px-march: #fce8a8;
+  --px-water: #1c4888;
+  --px-water-bank: #0c2858;
+  --px-ripple: #6ca4e4;
+  --px-wall: #aca490;
+  --px-roof-0: #8c2c14;
+  --px-roof-1: #54301c;
+  --px-roof-2: #2c3c84;
+  --px-barn: #742414;
+  --px-door: #fcd868;
+  --px-flag: #c89400;
+  --px-tree: #14501c;
+  --px-trunk: #3c2414;
+  --px-sail: #c8c8c8;
+  --px-ground: #4c3c24;
+  --px-wool: #d8d8d8;
+  --px-hide: #d0d0c8;
+  --px-spot: #101010;
+  --px-goat: #8c7c5c;
+  --px-legs: #100c08;
+  --px-face: #241c14;
+  --px-horn: #403428;
+  --px-stone: #787060;
+  --px-stone-dark: #4c463c;
+  --px-parapet: #2c2a24;
+  --px-arch: #0c2858;
+  --px-skin: #d8a87c;
+  --px-banner: #000008;
+  --px-banner-ink: #fcfcfc;
+  --px-texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' shape-rendering='crispEdges'%3E%3Cpath fill='%230c2818' d='M3 4h2v2H3zM5 6h2v2H5zM17 15h2v2h-2zM19 17h2v2h-2zM9 22h2v2H9zM24 9h2v2h-2z'/%3E%3Cpath fill='%23fcfcfc' fill-opacity='.5' d='M13 2h1v1h-1z'/%3E%3C/svg%3E");
+  --net-texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' shape-rendering='crispEdges'%3E%3Cpath fill='%23242448' d='M0 0h2v2H0z'/%3E%3C/svg%3E");
+  color-scheme: dark;
+}
+
+/* ---------- type ---------- */
+
+:root {
+  /* VT323 is small for its size: scale it so its x-height matches 0.54 of the size asked for. */
+  font-size-adjust: 0.54;
+  font-synthesis: none;
+}
+body {
+  font-size: 18px;
+  line-height: 1.35;
+  -webkit-font-smoothing: none;
+}
+em,
+i {
+  color: var(--ink-2);
+  font-style: normal;
+}
+strong,
+b {
+  font-weight: 400;
+  text-shadow: 0.07em 0 0 currentColor;
+}
+::selection {
+  background: var(--accent);
+  color: #101018;
+}
+:focus-visible {
+  outline: 3px dashed var(--focus);
+  outline-offset: 3px;
+}
+/* Headings take focus only to move the reader there; map marks show focus their own way. */
+.form-title:focus-visible,
+[tabindex='-1']:focus-visible,
+.node:focus-visible,
+.ref:focus-visible {
+  outline: none;
+}
+
+/* Anything set in the blocky font. */
+.site-title,
+.button,
+.nav-link,
+.icon-button,
+.legend-title,
+.layer-toggle button,
+.close-button,
+.reader-title,
+.form-title,
+.prose h2,
+.prose h3,
+.page h1,
+.page h2,
+.read-on h2,
+.references h2,
+.kind-chip,
+.stamp,
+.bit-badge,
+.field > label,
+.body-head label,
+.connections legend,
+.sp-name,
+.sp-count,
+.sp-plus,
+.sp-head h2,
+.shepherd-card h3,
+.sp-tabs button,
+.rail-goal-label,
+.tab,
+.chip,
+.filter-group h2,
+.notice,
+.tt-title,
+.rc-kind,
+.empty-state {
+  font-family: var(--pixel);
+  font-size-adjust: none;
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* ---------- frames, buttons, inputs ---------- */
+
+.button,
+.icon-button,
+.chip {
+  border: 4px solid transparent;
+  border-image: var(--frame) 4 / 4px;
+  border-radius: 0;
+  background-clip: padding-box;
+  font-size: 10px;
+  line-height: 1.2;
+  text-transform: uppercase;
+  box-shadow: none;
+}
+.button {
+  min-height: var(--tap);
+  padding: 0 12px;
+}
+.button:hover,
+.icon-button:hover,
+.button[aria-expanded='true'] {
+  background: var(--accent);
+  color: #101018;
+}
+.button:active,
+.icon-button:active,
+.chip:active {
+  transform: translate(2px, 2px);
+}
+.button.primary {
+  background: var(--start);
+  color: var(--start-ink);
+}
+.button.primary:hover {
+  background: var(--accent);
+  color: #101018;
+}
+.button.danger {
+  color: var(--danger);
+}
+.button.danger:hover {
+  background: var(--danger);
+  color: #fcfcfc;
+}
+.button.ghost {
+  background: var(--panel);
+}
+.icon-button {
+  font-size: 14px;
+}
+.chip {
+  min-height: 32px;
+  padding: 2px 8px;
+  font-size: 8px;
+  color: var(--ink);
+  border-image: var(--frame-thin) 3 / 3px;
+  border-width: 3px;
+}
+.chip[aria-pressed='true'],
+.chip.chip-on {
+  background: var(--ink);
+  color: var(--paper);
+}
+.close-button {
+  font-size: 9px;
+  text-transform: uppercase;
+}
+.close-button span {
+  font-size: 12px;
+}
+.link-button,
+a {
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+.mark {
+  font-size: 0.95em;
+  letter-spacing: 0.06em;
+}
+.hint {
+  font-style: normal;
+}
+input:not([type='checkbox']):not([type='radio']),
+textarea,
+select,
+.search-wrap input,
+.field textarea {
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-style: normal;
+  font-size: 19px;
+  box-shadow: inset 3px 3px 0 color-mix(in srgb, var(--ink) 12%, transparent);
+}
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--start);
+  width: 18px;
+  height: 18px;
+}
+* {
+  scrollbar-color: var(--ink) var(--panel);
+}
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-track {
+  background: var(--panel);
+  border-left: 3px solid var(--ink);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ink);
+  border: 3px solid var(--panel);
+}
+
+/* ---------- top bar ---------- */
+
+.title-block {
+  padding: 6px 12px 7px;
+  margin-right: 6px;
+  border: 4px solid transparent;
+  border-image: var(--frame) 4 / 4px;
+  background: var(--panel);
+  background-clip: padding-box;
+  box-shadow: var(--lift);
+}
+.site-title {
+  font-size: 13px;
+  line-height: 1.3;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.tagline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+.bit-badge {
+  padding: 2px 4px 1px;
+  background: var(--start);
+  color: #fcfcfc;
+  font-size: 7px;
+  text-transform: uppercase;
+}
+.search-wrap input {
+  border: 4px solid transparent;
+  border-image: var(--frame) 4 / 4px;
+  background-clip: padding-box;
+  box-shadow: var(--lift);
+}
+.search-results,
+.filter-panel,
+.tooltip,
+.ref-card {
+  border: 4px solid transparent !important;
+  border-image: var(--frame) 4 / 4px !important;
+  border-radius: 0;
+  background: var(--panel);
+  background-clip: padding-box;
+  box-shadow: var(--lift);
+}
+.result:hover,
+.result[aria-selected='true'] {
+  background: var(--accent);
+  color: #101018;
+}
+.result:hover::before,
+.result[aria-selected='true']::before {
+  content: '▶ ';
+}
+.result-title {
+  font-style: normal;
+}
+.nav-link {
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 0;
+  background: var(--panel);
+  font-size: 9px;
+  text-transform: uppercase;
+  text-decoration: none;
+  box-shadow: var(--lift);
+}
+.nav-link:hover {
+  background: var(--accent);
+  color: #101018;
+}
+.topnav {
+  gap: 10px;
+}
+.filter-group h2 {
+  font-size: 8px;
+  text-transform: uppercase;
+}
+
+/* ---------- the map ---------- */
+
+.map {
+  shape-rendering: crispEdges;
+}
+.map text {
+  shape-rendering: auto;
+}
+.map-wrap {
+  background-color: var(--paper);
+  background-image: var(--net-texture);
+}
+.map-wrap.mode-plateau {
+  background-color: var(--px-low);
+  background-image: var(--px-texture);
+}
+/* A faint CRT: scanlines over the map. */
+.map-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.045) 2px 3px);
+}
+
+/* Network view: square tiles, square-capped lines, a stepped arrowhead. */
+.node-dot,
+.node-ring,
+.node-halo {
+  rx: 0;
+}
+.node-dot {
+  stroke-width: 2.5px;
+}
+.node.is-selected .node-halo {
+  fill: var(--accent);
+  opacity: 1;
+  animation: px-blink 0.8s steps(1) infinite;
+}
+.edge-line {
+  stroke-linecap: square;
+  stroke-width: 2px;
+}
+.edge-flow {
+  stroke-linecap: butt;
+  animation-timing-function: steps(8);
+}
+.edge.kind-related .edge-line {
+  stroke-dasharray: 4 4;
+}
+.node-label {
+  font-family: var(--serif);
+  font-size: calc(19px / var(--k));
+  font-size-adjust: none;
+  font-style: normal;
+  stroke-width: calc(4px / var(--k));
+}
+.node.is-selected .node-label {
+  font-weight: 400;
+}
+.node-mark {
+  rx: 0;
+}
+
+/* Plateau view: the pixel art. No outlines anywhere: every colour is a fill. */
+.map.layer-plateau [class*='px-'],
+.shepherd-body.px-sprite path {
+  stroke: none;
+}
+.px-grass {
+  fill: var(--px-grass);
+}
+.px-grass-2 {
+  fill: var(--px-grass-2);
+}
+.px-tuft {
+  fill: var(--px-tuft);
+}
+.rim.px-rim {
+  fill: var(--px-rim);
+  stroke: none;
+}
+.px-cliff {
+  fill: var(--px-cliff);
+}
+.px-cliff-foot {
+  fill: var(--px-cliff-foot);
+}
+.px-ring {
+  fill: transparent;
+}
+.plateau.is-selected .px-ring {
+  fill: var(--accent);
+  animation: px-blink 0.8s steps(1) infinite;
+}
+.plateau.is-selected .rim.px-rim {
+  fill: var(--accent);
+  stroke: none;
+}
+.plateau.is-up .px-ring {
+  fill: var(--up);
+}
+.plateau.is-down .px-ring {
+  fill: var(--down);
+}
+.plateau.is-related .px-ring {
+  fill: var(--related);
+}
+.plateau.is-up .rim.px-rim,
+.plateau.is-down .rim.px-rim,
+.plateau.is-related .rim.px-rim {
+  stroke: none;
+}
+.plateau.is-faded {
+  opacity: 0.6;
+  filter: grayscale(0.7);
+}
+@keyframes px-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+/* Animals: the head steps down to graze now and then. */
+.px-wool {
+  fill: var(--px-wool);
+}
+.px-hide {
+  fill: var(--px-hide);
+}
+.px-spot {
+  fill: var(--px-spot);
+}
+.px-goat {
+  fill: var(--px-goat);
+}
+.px-legs {
+  fill: var(--px-legs);
+}
+.px-face {
+  fill: var(--px-face);
+}
+.px-eye {
+  fill: var(--px-eye, #000);
+}
+.cow .px-face {
+  fill: var(--px-spot);
+}
+.goat .px-face {
+  fill: color-mix(in srgb, var(--px-goat) 70%, #000);
+}
+.px-horn {
+  fill: var(--px-horn);
+}
+.px-collar {
+  fill: var(--accent);
+}
+.px-head {
+  animation: px-graze 6s steps(1) infinite;
+}
+@keyframes px-graze {
+  60%,
+  85% {
+    transform: translateY(1.5px);
+  }
+}
+.animal .head {
+  animation: none;
+}
+
+/* Footpaths: dots; on the directed ones a light marches from the earlier piece to the later. */
+.trail-line.px-path {
+  fill: var(--px-path);
+  stroke: none;
+  opacity: 1;
+}
+.trail.is-directed .px-march {
+  animation: px-march 1.2s steps(1) infinite;
+}
+.trail .px-march-0 {
+  animation-delay: -1.2s;
+}
+.trail .px-march-1 {
+  animation-delay: -0.9s;
+}
+.trail .px-march-2 {
+  animation-delay: -0.6s;
+}
+.trail .px-march-3 {
+  animation-delay: -0.3s;
+}
+@keyframes px-march {
+  0% {
+    fill: var(--px-march);
+  }
+  25% {
+    fill: var(--px-path);
+  }
+}
+.trail.is-up .px-path {
+  fill: var(--up);
+}
+.trail.is-down .px-path {
+  fill: var(--down);
+}
+.trail.is-related .px-path {
+  fill: var(--related);
+}
+.trail.is-up .px-march,
+.trail.is-down .px-march {
+  animation-name: px-march-lit;
+}
+@keyframes px-march-lit {
+  0% {
+    fill: var(--px-march);
+  }
+}
+.trail.is-faded {
+  opacity: 0.4;
+}
+
+/* Rivers, with ripples that twinkle downstream. */
+.px-water {
+  fill: var(--px-water);
+}
+.px-water-bank {
+  fill: var(--px-water-bank);
+}
+.px-ripple {
+  fill: transparent;
+  animation: px-ripple 2.4s steps(1) infinite;
+}
+.px-ripple.px-march-0 {
+  animation-delay: -2.4s;
+}
+.px-ripple.px-march-1 {
+  animation-delay: -1.8s;
+}
+.px-ripple.px-march-2 {
+  animation-delay: -1.2s;
+}
+.px-ripple.px-march-3 {
+  animation-delay: -0.6s;
+}
+@keyframes px-ripple {
+  0% {
+    fill: var(--px-ripple);
+  }
+  25% {
+    fill: transparent;
+  }
+}
+
+/* Bridges. */
+.px-stone {
+  fill: var(--px-stone);
+}
+.px-stone-dark {
+  fill: var(--px-stone-dark);
+}
+.px-parapet {
+  fill: var(--px-parapet);
+}
+.px-bridge-arch {
+  fill: var(--px-arch);
+}
+.trail.is-up .px-parapet {
+  fill: var(--up);
+}
+.trail.is-down .px-parapet {
+  fill: var(--down);
+}
+
+/* Mountains and hills. */
+.px-rock {
+  fill: var(--px-rock);
+}
+.px-rock-light {
+  fill: var(--px-rock-light);
+}
+.px-rock-back {
+  fill: var(--px-rock-back);
+}
+.px-rock-line {
+  fill: var(--px-rock-line);
+}
+.px-snow {
+  fill: var(--px-snow);
+}
+.mtn.tone-1 .px-rock {
+  fill: color-mix(in srgb, var(--px-rock) 75%, var(--px-cliff));
+}
+.mtn.tone-1 .px-rock-light {
+  fill: color-mix(in srgb, var(--px-rock-light) 80%, var(--px-cliff));
+}
+.mtn.tone-2 .px-rock {
+  fill: color-mix(in srgb, var(--px-rock) 82%, #8050b0);
+}
+.px-hill {
+  fill: var(--px-hill);
+}
+.px-hill-line {
+  fill: var(--px-hill-line);
+}
+.px-hill-shine {
+  fill: var(--px-hill-shine);
+}
+
+/* Villages. */
+.px-village-ground {
+  fill: var(--px-ground);
+}
+.px-wall {
+  fill: var(--px-wall);
+}
+.px-roof-0 {
+  fill: var(--px-roof-0);
+}
+.px-roof-1 {
+  fill: var(--px-roof-1);
+}
+.px-roof-2 {
+  fill: var(--px-roof-2);
+}
+.px-barn {
+  fill: var(--px-barn);
+}
+.px-door {
+  fill: var(--px-door);
+}
+.px-flag {
+  fill: var(--px-flag);
+}
+.px-tree {
+  fill: var(--px-tree);
+}
+.px-trunk {
+  fill: var(--px-trunk);
+}
+.px-sail {
+  fill: var(--px-sail);
+}
+.px-sails-a {
+  animation: px-sails 1.2s steps(1) infinite;
+}
+.px-sails-b {
+  animation: px-sails 1.2s steps(1) -0.6s infinite;
+}
+@keyframes px-sails {
+  50% {
+    opacity: 0;
+  }
+}
+.village .sails {
+  animation: none;
+}
+.map.layer-plateau .ref:hover .village-ground,
+.map.layer-plateau .ref.is-pulse .village-ground,
+.map.layer-plateau .ref.is-active .village-ground {
+  fill: var(--accent);
+}
+.map.layer-plateau .ref-link {
+  stroke: var(--px-path);
+  stroke-dasharray: 1.5 3;
+  stroke-linecap: butt;
+  stroke-width: 1.5;
+}
+
+/* The landscape regrows when the map stops: mountains wait, faded. */
+.map.landscape-moving .mountains {
+  opacity: 0.3;
+}
+
+/* Names on banners: a pixel box with a hard shadow. */
+.map.layer-plateau .node-mark {
+  fill: var(--px-banner);
+  stroke: var(--px-banner-ink);
+  stroke-width: 2.5px;
+  opacity: 1;
+}
+.map.layer-plateau .node-label {
+  fill: var(--px-banner-ink);
+  stroke: none;
+  font-style: normal;
+}
+.map.layer-plateau .node.is-selected .node-mark {
+  fill: var(--accent);
+}
+.map.layer-plateau .node.is-selected .node-label {
+  fill: #101018;
+}
+
+/* The shepherd sprite: outfit colours from the panel. */
+.sh-outline {
+  fill: var(--px-rock-line);
+}
+.sh-hat {
+  fill: var(--sh-hat, #d9b45c);
+}
+.sh-hair {
+  fill: var(--px-hair);
+}
+.sh-face {
+  fill: var(--px-skin);
+}
+.sh-eye {
+  fill: #000;
+}
+.sh-cloak {
+  fill: var(--sh-cloak, #5f8034);
+}
+.sh-tunic {
+  fill: var(--sh-tunic, #a9512f);
+}
+.sh-belt {
+  fill: var(--px-face);
+}
+.sh-crook {
+  fill: var(--px-roof-1);
+}
+.sh-legs {
+  fill: var(--px-face);
+}
+.sh-shadow {
+  fill: rgba(0, 0, 0, 0.3);
+}
+.shepherd,
+.follower {
+  transition-timing-function: steps(3);
+}
+.shepherd.walking .shepherd-body,
+.read-rail.is-walking .rail-thumb .shepherd-body {
+  animation: px-step 0.4s steps(1) infinite;
+}
+@keyframes px-step {
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+.herd-count {
+  font: 7px var(--pixel);
+  font-size-adjust: none;
+}
+.shepherd-avatar {
+  image-rendering: pixelated;
+}
+
+/* ---------- map furniture ---------- */
+
+.map-controls {
+  border: 4px solid transparent;
+  border-image: var(--frame) 4 / 4px;
+  background: var(--panel);
+  background-clip: padding-box;
+  box-shadow: var(--lift);
+}
+.map-controls .icon-button {
+  border: 0;
+}
+.map-controls .icon-button + .icon-button {
+  border-top: 3px solid var(--ink);
+}
+.legend {
+  padding: 8px 12px 9px;
+  border: 4px solid transparent;
+  border-image: var(--frame) 4 / 4px;
+  background: var(--panel);
+  background-clip: padding-box;
+  box-shadow: var(--lift);
+  font-size: 15px;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.legend-title {
+  font-size: 8px;
+  color: var(--ink);
+  border-bottom: 3px solid var(--ink);
+  padding-bottom: 5px;
+  margin-bottom: 4px;
+}
+.legend-count {
+  border-top: 3px dotted var(--ink-3);
+}
+.lg-dot::before {
+  border-radius: 0;
+}
+.lg-px-line,
+.lg-head {
+  fill: var(--ink);
+  fill-opacity: 1;
+}
+.lg-px-related {
+  fill: var(--related);
+}
+.lg-px-dot {
+  fill: var(--ink-3);
+}
+.lg-origin {
+  fill: var(--ink);
+}
+.lg-ring {
+  fill: var(--panel);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.lg-px-grass {
+  fill: var(--px-grass);
+  stroke: var(--px-rim);
+  stroke-width: 1;
+}
+.lg-px-cliff {
+  fill: var(--px-cliff);
+}
+.lg-px-path {
+  fill: var(--px-path);
+  stroke: var(--px-cliff-foot);
+  stroke-width: 0.5;
+}
+.lg-px-water {
+  fill: var(--px-water);
+}
+.lg-px-roof {
+  fill: var(--px-roof-0);
+}
+.lg-px-wall {
+  fill: var(--px-wall);
+  stroke: var(--ink);
+  stroke-width: 0.5;
+}
+.lg-px-door {
+  fill: var(--px-door);
+}
+.layer-toggle {
+  border: 4px solid transparent;
+  border-image: var(--frame) 4 / 4px;
+  background: var(--panel);
+  background-clip: padding-box;
+  box-shadow: var(--lift);
+  gap: 0;
+}
+.layer-toggle button {
+  border: 0;
+  border-radius: 0;
+  font-size: 9px;
+  text-transform: uppercase;
+}
+.layer-toggle button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.layer-toggle button[aria-pressed='true'] .lt-mark {
+  animation: px-blink 0.8s steps(1) infinite;
+}
+.notice {
+  border: 4px solid transparent;
+  border-image: var(--frame) 4 / 4px;
+  background: var(--panel);
+  background-clip: padding-box;
+  color: var(--ink);
+  font-size: 9px;
+  line-height: 1.6;
+  box-shadow: var(--lift);
+}
+.tooltip .tt-title {
+  font-size: 10px;
+  line-height: 1.4;
+}
+.empty-state {
+  font-size: 14px;
+  line-height: 1.8;
+  text-transform: uppercase;
+}
+
+/* ---------- the drawer: a dialog box ---------- */
+
+.drawer {
+  border: 4px solid transparent;
+  border-image: var(--frame) 4 / 4px;
+  background: var(--panel);
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 5px var(--rule);
+  animation: px-drawer-in 0.24s steps(4);
+}
+@keyframes px-drawer-in {
+  from {
+    transform: translateX(32px);
+    opacity: 0;
+  }
+}
+@media (min-width: 760px) {
+  .drawer {
+    top: 6px;
+    right: 6px;
+    bottom: 6px;
+  }
+  .drawer[data-kind='reader'] {
+    width: calc(100vw * 2 / 3 - 6px);
+  }
+}
+.drawer-bar {
+  padding: 10px 14px 0;
+}
+
+/* Reading. Long text in the drawer is set in IBM Plex Mono: still a terminal
+   face, but drawn for reading at length. Titles, labels and buttons stay in the
+   pixel font. */
+.drawer-body {
+  --serif: var(--read);
+  --mono: var(--read);
+  --sans: var(--read);
+  font-family: var(--read);
+  font-size-adjust: none;
+  font-size: 15px;
+  -webkit-font-smoothing: auto;
+}
+.drawer-body em,
+.drawer-body i {
+  color: inherit;
+  font-style: italic;
+}
+.drawer-body strong,
+.drawer-body b {
+  font-weight: 600;
+  text-shadow: none;
+}
+.drawer-body input:not([type='checkbox']):not([type='radio']),
+.drawer-body textarea,
+.drawer-body select {
+  font-family: var(--read);
+  font-size-adjust: none;
+  font-size: 15px;
+}
+.reader-title {
+  font-size: clamp(15px, 1.6vw, 20px);
+  line-height: 1.45;
+  margin-top: 6px;
+}
+.running-head {
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  border-bottom: 3px solid var(--ink);
+}
+.stamp {
+  padding: 3px 5px 2px;
+  border: 3px solid var(--down);
+  font-size: 8px;
+  transform: none;
+}
+.byline {
+  font-size: 14px;
+}
+.byline .pen {
+  font-style: normal;
+  font-weight: 600;
+}
+.filed {
+  font-size: 13px;
+}
+.tag-link {
+  font-style: normal;
+}
+.prose {
+  font-family: var(--read);
+  font-size: 16px;
+  line-height: 1.72;
+}
+.prose p,
+.prose li {
+  letter-spacing: -0.01em;
+}
+.prose .summary {
+  font-size: 16.5px;
+  line-height: 1.6;
+  font-style: italic;
+  border-left: 6px solid var(--accent);
+  padding-left: 14px;
+}
+.prose h2 {
+  font-size: 13px;
+  line-height: 1.6;
+  margin-top: 2em;
+}
+.prose h3 {
+  font-size: 11px;
+  line-height: 1.6;
+}
+.prose h2::before {
+  content: '▶ ';
+  color: var(--start);
+}
+.references h2::before,
+.read-on h2::before {
+  content: none;
+}
+.prose blockquote {
+  border-left: 6px solid var(--ink-3);
+  font-style: italic;
+}
+.prose code,
+.prose pre {
+  border-radius: 0;
+  font-family: var(--read);
+  background: color-mix(in srgb, var(--ink) 8%, var(--panel));
+}
+.prose hr {
+  border: 0;
+  border-top: 3px dashed var(--ink-3);
+}
+.prose .cite a {
+  font-family: var(--pixel);
+  font-size-adjust: none;
+  font-size: 8px;
+  text-decoration: none;
+  padding: 1px 2px;
+  background: var(--accent);
+  color: #101018;
+}
+.refs-line {
+  font-size: 13px;
+}
+.references,
+.read-on {
+  border-top: 3px solid var(--ink);
+}
+.references h2,
+.read-on h2 {
+  font-size: 10px;
+  text-transform: uppercase;
+}
+.read-on h3 {
+  margin-top: 12px;
+}
+.kind-chip {
+  padding: 4px 6px 3px;
+  border: 0;
+  background: var(--kind, var(--ink));
+  color: #fcfcfc;
+  font-size: 8px;
+  text-transform: uppercase;
+}
+.read-on li {
+  border-left: 6px solid var(--kind, var(--ink-3));
+}
+.ref-list {
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.read-on-title {
+  font-size: 15.5px;
+  font-weight: 600;
+  font-style: normal;
+}
+.read-on-title:hover::before {
+  content: '▶ ';
+  color: var(--start);
+}
+.read-on-how,
+.ref-list .note,
+.read-on .note {
+  font-size: 13.5px;
+}
+.read-on-how {
+  font-style: normal;
+}
+.ref-kind {
+  font-size: 12.5px;
+}
+.reader-foot {
+  border-top: 3px dotted var(--ink-3);
+}
+.field .hint,
+.counter,
+.field-error,
+.form-errors {
+  font-family: var(--read);
+  font-size-adjust: none;
+}
+
+/* The rail: a dotted track, the sprite shepherd, and a +1 box at the bottom. */
+.rail-track {
+  border-left: 3px dotted var(--ink-3);
+}
+.rail-done {
+  width: 3px;
+  background: var(--accent);
+}
+.rail-goal {
+  border: 3px solid transparent;
+  border-image: var(--frame-thin) 3 / 3px;
+  background-clip: padding-box;
+  color: var(--ink);
+  font-size: 8px;
+  font-size-adjust: none;
+  transition: none;
+}
+.rail-goal-label {
+  font-size: 8px;
+}
+.rail-goal.is-reached {
+  border: 3px solid transparent;
+  border-image: var(--frame-thin) 3 / 3px;
+  background: var(--accent);
+  color: #101018;
+  animation: px-goal 0.9s steps(1);
+}
+@keyframes px-goal {
+  0%,
+  40% {
+    transform: scale(1.3);
+  }
+  20%,
+  60% {
+    background: #fcfcfc;
+  }
+}
+.rail-thumb .shepherd-avatar {
+  filter: none;
+}
+
+/* ---------- the shepherd panel: a game HUD ---------- */
+
+.shepherd-chip {
+  border: 4px solid transparent;
+  border-image: var(--frame) 4 / 4px;
+  background: var(--panel);
+  background-clip: padding-box;
+  box-shadow: var(--lift);
+  gap: 10px;
+}
+.shepherd-chip:hover,
+.shepherd-chip[aria-expanded='true'] {
+  background: var(--accent);
+  color: #101018;
+}
+.sp-name {
+  font-size: 9px;
+  text-transform: uppercase;
+}
+.sp-name.is-guest {
+  color: inherit;
+}
+.sp-count {
+  font-size: 11px;
+  border-left: 3px solid currentColor;
+  padding-left: 10px;
+}
+#herd-count::before {
+  content: '×';
+  margin-right: 3px;
+  font-size: 9px;
+}
+.sp-sheep-wool {
+  fill: #fcfcfc;
+  stroke: none;
+}
+.sp-sheep-ink {
+  fill: #101018;
+}
+.sp-sheep {
+  outline: 1px solid transparent;
+}
+.shepherd-chip .sp-sheep {
+  filter: drop-shadow(1px 0 0 currentColor) drop-shadow(-1px 0 0 currentColor) drop-shadow(0 1px 0 currentColor) drop-shadow(0 -1px 0 currentColor);
+}
+.shepherd-chip.is-plus {
+  animation: px-chip-plus 1.4s steps(1);
+}
+@keyframes px-chip-plus {
+  0%,
+  30% {
+    background: var(--accent);
+    color: #101018;
+  }
+  15%,
+  45% {
+    background: #fcfcfc;
+    color: #101018;
+  }
+}
+.sp-plus {
+  border: 3px solid transparent;
+  border-image: var(--frame-thin) 3 / 3px;
+  background: var(--accent);
+  background-clip: padding-box;
+  color: #101018;
+  font-size: 9px;
+  text-transform: uppercase;
+}
+.sp-plus.is-rising {
+  animation: px-plus-rise 1.9s steps(6) forwards;
+}
+@keyframes px-plus-rise {
+  0% {
+    opacity: 1;
+    transform: translateY(16px);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+.shepherd-card {
+  border: 4px solid transparent;
+  border-image: var(--frame) 4 / 4px;
+  background: var(--panel);
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 5px var(--rule), var(--lift);
+  padding: 16px 18px 18px;
+}
+.sp-head h2 {
+  font-size: 11px;
+  line-height: 1.4;
+}
+.sp-head p {
+  font-size: 16px;
+}
+.sp-head .shepherd-avatar {
+  border: 3px solid var(--ink);
+  background: var(--px-low);
+}
+.shepherd-card h3 {
+  font-size: 8px;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.sp-tabs {
+  border-bottom: 3px solid var(--ink);
+}
+.sp-tabs button {
+  font-size: 8px;
+  text-transform: uppercase;
+  border: 3px solid transparent;
+  border-bottom: 0;
+}
+.sp-tabs button[aria-selected='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  margin-bottom: 0;
+}
+.sp-form label {
+  font-family: var(--pixel);
+  font-size: 8px;
+  font-size-adjust: none;
+  text-transform: uppercase;
+}
+.sp-note {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  border-left: 6px solid var(--accent);
+}
+.sp-hat {
+  border: 3px solid var(--rule);
+  font-size: 15px;
+}
+.sp-hat[aria-pressed='true'],
+.sp-swatch[aria-pressed='true'] {
+  border-color: var(--ink);
+  outline: 3px solid var(--accent);
+  outline-offset: 0;
+}
+.sp-swatch {
+  border-radius: 0;
+  border: 3px solid var(--ink);
+}
+.sp-colour-row > span {
+  font-size: 15px;
+}
+.sp-actions {
+  border-top: 3px dotted var(--ink-3);
+}
+
+/* ---------- forms ---------- */
+
+.form-title {
+  font-size: 16px;
+  line-height: 1.4;
+  margin-bottom: 16px;
+}
+.reader-title.form-title {
+  margin-bottom: 8px;
+}
+.field > label,
+.body-head label,
+.connections legend {
+  font-size: 9px;
+  line-height: 1.6;
+  text-transform: uppercase;
+}
+.req {
+  color: var(--start);
+}
+.counter {
+  font-size: 12.5px;
+}
+.field .hint {
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.field-error,
+.form-errors {
+  font-size: 14px;
+}
+.form-errors {
+  border: 3px solid var(--danger);
+  border-radius: 0;
+}
+.conn-row {
+  border: 3px solid var(--ink);
+  border-left-width: 8px;
+  border-radius: 0;
+}
+.conn-row[data-kind='critique'] {
+  border-left-color: var(--critique);
+}
+.conn-row[data-kind='comment'] {
+  border-left-color: var(--comment);
+}
+.conn-row[data-kind='builds_on'] {
+  border-left-color: var(--up);
+}
+.conn-row[data-kind='related'] {
+  border-left-color: var(--related);
+}
+.conn-add {
+  font-family: var(--pixel);
+  font-size-adjust: none;
+  font-size: 9px;
+  text-transform: uppercase;
+  border: 4px solid transparent;
+  border-image: var(--frame) 4 / 4px;
+  border-radius: 0;
+  background-clip: padding-box;
+}
+.picker-results {
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  box-shadow: var(--lift);
+}
+.picker-option:hover,
+.picker-option[aria-selected='true'] {
+  background: var(--accent);
+  color: #101018;
+}
+.tab {
+  font-size: 8px;
+  text-transform: uppercase;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+}
+.tab[aria-selected='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.signing-as {
+  border: 3px solid var(--ink);
+  border-radius: 0;
+}
+.ref-rows li {
+  border: 3px solid var(--rule);
+  border-radius: 0;
+}
+
+/* ---------- plain pages (about) ---------- */
+
+.page-head {
+  border-bottom: 4px solid var(--ink);
+}
+.page-head .title-block {
+  border: 4px solid transparent;
+}
+.page h1 {
+  font-size: 20px;
+  line-height: 1.4;
+}
+.page h2 {
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 2em;
+}
+.page h2::before,
+.page .prose h2::before {
+  content: '▶ ';
+  color: var(--start);
+}
+.page .prose {
+  font-size: 20px;
+}
+.page .prose li::marker {
+  content: '■ ';
+  color: var(--start);
+}
+
+/* ---------- phones ---------- */
+
+@media (max-width: 759px) {
+  .site-title {
+    font-size: 11px;
+  }
+  .title-block {
+    align-self: center;
+    padding: 6px 8px;
+    margin-right: 4px;
+  }
+  .tagline {
+    display: none;
+  }
+  .drawer,
+  .drawer[data-kind='form'] {
+    left: 4px;
+    right: 4px;
+    bottom: 4px;
+    box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 5px var(--rule);
+  }
+  .reader-title {
+    font-size: 14px;
+  }
+  .nav-link {
+    font-size: 8px;
+    padding: 6px;
+  }
+  .sp-name {
+    font-size: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .px-head,
+  .trail.is-directed .px-march,
+  .px-ripple,
+  .px-sails-a,
+  .px-sails-b,
+  .plateau.is-selected .px-ring,
+  .node.is-selected .node-halo,
+  .layer-toggle button[aria-pressed='true'] .lt-mark,
+  .shepherd.walking .shepherd-body {
+    animation: none;
+  }
+  .px-sails-b {
+    display: none;
+  }
+}

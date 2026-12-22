@@ -1,0 +1,5 @@
+# The 8-bit test version lives under /8bit/. Its pieces and form are addresses
+# its page handles itself, so they are served by its index page.
+/8bit           /8bit/   301
+/8bit/a/*       /8bit/   200
+/8bit/submit    /8bit/   200
