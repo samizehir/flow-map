@@ -5,7 +5,7 @@ with React, Leaflet, and Vite.
 
 > This repository also holds **Thought Flows**, a separate writing site drawn as a
 > map, in [`flows-site/`](flows-site/). See its [README](flows-site/README.md) and,
-> for the live deployment's progress, [DEPLOYMENT.md](flows-site/DEPLOYMENT.md).
+> for the live site (<https://thought-flows.pages.dev>), [DEPLOYMENT.md](flows-site/DEPLOYMENT.md).
 
 ## Features
 
