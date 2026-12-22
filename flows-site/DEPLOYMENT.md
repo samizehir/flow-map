@@ -11,7 +11,7 @@ this site's own deployment.
 | Pages project | `thought-flows`, connected to GitHub `samizehir/flow-map`. Builds `main` from root directory `flows-site`, output `public`, no build command. **Every push to `main` redeploys.** Preview builds (other branches) are **off**: they would share the live database. |
 | D1 database | `thought-flows`, ID `20e6da71-803d-4553-aa29-56283bce68c3`, bound as `DB` through `wrangler.toml`. Tables and the 12 sample pieces were created on first run. |
 | Turnstile widget | `Thought Flows`, Managed, hostname `thought-flows.pages.dev`, site key `0x4AAAAAAGhKLGe3qqnqZBpg` (in `wrangler.toml`). |
-| Secrets (Production) | `ADMIN_KEY`, `TURNSTILE_SECRET` and `SIGNING_SECRET`, set through the API. `/admin` Setup shows every item ticked. `SIGNING_SECRET` must never change: every author's mark and herd link depends on it. To change `ADMIN_KEY`, edit it under the project's Settings → Variables and Secrets, then redeploy. |
+| Secrets (Production) | `ADMIN_KEY`, `TURNSTILE_SECRET` and `SIGNING_SECRET`, set through the API. `/admin` Setup shows every item ticked. `SIGNING_SECRET` must never change: every author's mark, every shepherd login and the stored passphrases depend on it. To change `ADMIN_KEY`, edit it under the project's Settings → Variables and Secrets, then redeploy. |
 | Cloudflare API token | Custom token "Plateau": Cloudflare Pages Edit, D1 Edit, Turnstile Edit, Account Settings Read. Saved as a network secret for `api.cloudflare.com` on the cloud environment **flow-map**, which also allows `thought-flows.pages.dev` so a session can check the live site. Revoke it in Cloudflare → My Profile → API Tokens whenever you like. |
 
 Checked live on 2026-12-22: pages and API respond, privacy headers are served,

@@ -7,12 +7,14 @@ import { renderMarkdown } from './markdown.js';
 import { mountArticleForm } from './form.js';
 import { facets } from './graph.js';
 import { describeSource } from './sources.js';
+import { CONNECTION_KINDS, KINDS } from './connections.js';
 
 const root = $('#admin');
 const noticeEl = $('#notice');
 let key = adminKey.get();
 let config = null;
 let graph = { articles: [], flows: [] };
+let accounts = new Map(); // shepherd accounts by id, with their passphrases
 
 function notice(message) {
   clear(noticeEl);
@@ -57,14 +59,16 @@ function showLogin(message = '') {
 // --- dashboard ---------------------------------------------------------------------
 
 async function load() {
-  const [status, pending, published, rejected, g] = await Promise.all([
+  const [status, pending, published, rejected, g, shepherds] = await Promise.all([
     api.admin.status(key),
     api.admin.pending(key),
     api.admin.list(key, 'published'),
     api.admin.list(key, 'rejected'),
     api.graph({ fresh: true }),
+    api.admin.accounts(key),
   ]);
   graph = g;
+  accounts = new Map(shepherds.accounts.map((acc) => [acc.id, acc]));
   clear(root);
 
   const c = status.counts;
@@ -73,7 +77,7 @@ async function load() {
     h(
       'p',
       { class: 'counts' },
-      `${c.published} published · ${c.pending} waiting · ${c.revisions} proposed edit${c.revisions === 1 ? '' : 's'} · ${c.rejected} hidden · ${c.sources} reference${c.sources === 1 ? '' : 's'} · `,
+      `${c.published} published · ${c.pending} waiting · ${c.revisions} proposed edit${c.revisions === 1 ? '' : 's'} · ${c.rejected} hidden · ${c.sources} reference${c.sources === 1 ? '' : 's'} · ${c.shepherds} shepherd${c.shepherds === 1 ? '' : 's'} · `,
       h('button', {
         type: 'button',
         class: 'link-button',
@@ -109,6 +113,31 @@ async function load() {
       : h('p', { class: 'hint', text: 'Nothing hidden.' }),
   );
 
+  root.append(h('h2', { text: `Shepherds (${shepherds.accounts.length})` }));
+  root.append(
+    h('p', { class: 'hint', text: 'Accounts readers created to sign pieces and keep their herd on several devices. Passphrases are stored encrypted; show one only to help its owner.' }),
+    shepherds.accounts.length
+      ? h(
+          'ul',
+          { class: 'row-list shepherd-list' },
+          shepherds.accounts.map((acc) =>
+            h(
+              'li',
+              {},
+              h(
+                'div',
+                { class: 'row-title' },
+                h('span', {}, acc.username, h('span', { class: 'mark', text: ` ◆${acc.signature}` })),
+                h('div', { class: 'hint', text: `since ${formatDate(acc.created_at)} · ${acc.pieces} piece${acc.pieces === 1 ? '' : 's'} · ${acc.herd} in the herd` }),
+                passphraseReveal(acc),
+              ),
+              [btn('Delete', () => act(() => api.admin.removeAccount(key, acc.id), `Delete the shepherd “${acc.username}”? Their herd, outfit and passphrase go; their pieces stay up.`), 'danger')],
+            ),
+          ),
+        )
+      : h('p', { class: 'hint', text: 'No shepherds yet.' }),
+  );
+
   root.append(
     h('h2', { text: 'Sample articles' }),
     c.samples
@@ -134,13 +163,37 @@ function meta(a) {
   return h('p', { class: 'meta' }, byline(a), ` · ${formatDate(a.created_at)}`, a.tags?.length ? ` · ${a.tags.join(', ')}` : '', a.sample ? ' · sample' : '');
 }
 
-function flowSummary(label, list) {
+/** A shepherd's passphrase, hidden until asked for. */
+function passphraseReveal(acc) {
+  if (!acc) return null;
+  const out = h('code', { class: 'passphrase', hidden: true, text: acc.passphrase ?? '(can’t be read: the signing secret has changed)' });
+  const toggle = h('button', {
+    type: 'button',
+    class: 'link-button',
+    text: 'Show passphrase',
+    onclick: () => {
+      out.hidden = !out.hidden;
+      toggle.textContent = out.hidden ? 'Show passphrase' : 'Hide';
+    },
+  });
+  return h('div', { class: 'hint passphrase-line' }, toggle, ' ', out);
+}
+
+/** Who signed a piece: the shepherd account, with its passphrase for the admin. */
+function signedBy(a) {
+  const acc = a.account ? accounts.get(a.account) : null;
+  if (!acc) return null;
+  return h('div', { class: 'meta' }, `Signed by the shepherd ${acc.username} · `, passphraseReveal(acc));
+}
+
+function connectionSummary(list) {
   if (!list?.length) return null;
+  const sorted = [...list].sort((x, y) => CONNECTION_KINDS.indexOf(x.kind) - CONNECTION_KINDS.indexOf(y.kind));
   return h(
     'p',
     { class: 'meta' },
-    `${label}: `,
-    list.map((f, i) => [i ? '; ' : '', h('span', { text: f.title || f.id }), f.note ? h('em', { text: ` (${f.note})` }) : null]),
+    'Connections: ',
+    sorted.map((c, i) => [i ? '; ' : '', h('span', { class: `kind-chip kind-${c.kind}`, text: KINDS[c.kind]?.label || c.kind }), ' ', h('span', { text: c.title || c.id }), c.note ? h('em', { text: ` (${c.note})` }) : null]),
   );
 }
 
@@ -180,9 +233,9 @@ function pendingCard(a) {
     { class: 'card' },
     h('h3', { text: a.title }),
     meta(a),
+    signedBy(a),
     a.summary ? h('p', { text: a.summary }) : null,
-    flowSummary('Builds on', a.builds_on),
-    flowSummary('Feeds into', a.feeds_into),
+    connectionSummary(a.connections),
     a.external_url ? h('p', { class: 'meta' }, 'Link: ', h('a', { href: a.external_url, rel: 'noopener nofollow ugc', target: '_blank', referrerpolicy: 'no-referrer', text: a.external_url })) : null,
     referenceSummary(a.references),
     bodyDetails(a),
@@ -206,9 +259,8 @@ function revisionCard({ revision: r, current: a }) {
   compare('Summary', a.summary, r.summary);
   compare('Link', a.external_url, r.external_url);
   compare('Tags', a.tags.join(', '), r.tags.join(', '));
-  const flowText = (l) => l.map((f) => graph.articles.find((x) => x.id === f.id)?.title || f.title || f.id).sort().join('; ');
-  compare('Builds on', flowText(a.builds_on), flowText(r.flows.builds_on));
-  compare('Feeds into', flowText(a.feeds_into), flowText(r.flows.feeds_into));
+  const connText = (l) => l.map((c) => `${KINDS[c.kind]?.label || c.kind}: ${graph.articles.find((x) => x.id === c.id)?.title || c.title || c.id}`).sort().join('; ');
+  compare('Connections', connText(a.connections), connText(r.flows.connections));
   if (r.refs) {
     const refText = (list) => list.map((x, i) => `[${i + 1}] ${x.title} (${x.url})`).join('\n');
     compare('References', refText(a.references || []), refText(r.refs));
@@ -247,6 +299,7 @@ function row(a, actions) {
       ' ',
       a.has_revision ? h('span', { class: 'badge', text: 'edit waiting' }) : null,
       h('div', { class: 'hint' }, byline(a), ` · ${formatDate(a.created_at)}`),
+      signedBy(a),
     ),
     actions,
   );

@@ -1,10 +1,11 @@
 // All database access. Every query is parameterised.
 
-import { MIGRATIONS, SCHEMA } from './schema.js';
+import { CLEANUP, MIGRATIONS, SCHEMA } from './schema.js';
 import { SAMPLE_ARTICLES, SAMPLE_FLOWS, SAMPLE_REFERENCES } from './samples.js';
 import { HttpError, today } from './http.js';
 import { base32, randomId, sha256 } from './crypto.js';
 import { normaliseSourceUrl } from '../public/js/sources.js';
+import { normaliseKind } from '../public/js/connections.js';
 
 let ready = null;
 
@@ -25,6 +26,7 @@ async function init(env) {
       await db.prepare(m.apply).run();
     }
   }
+  for (const sql of CLEANUP) await db.prepare(sql).run();
   if (env.SEED_SAMPLES === 'false') return;
   const seeded = await db.prepare("SELECT value FROM meta WHERE key = 'samples_seeded'").first();
   if (seeded) return;
@@ -46,7 +48,7 @@ const PUBLIC_COLUMNS = 'id, title, pen_name, signature, summary, tags, sample, c
 
 function toArticle(row) {
   if (!row) return null;
-  const { edit_hash, ...rest } = row;
+  const { edit_hash, account, ...rest } = row;
   const article = { ...rest, tags: parseJson(row.tags, []), sample: Boolean(row.sample) };
   if ('edit_hash' in row) article.editable = Boolean(edit_hash);
   if ('has_link' in row) article.has_link = Boolean(row.has_link);
@@ -59,7 +61,7 @@ export async function getGraph(db) {
       `SELECT ${PUBLIC_COLUMNS}, (external_url IS NOT NULL) AS has_link FROM articles WHERE status = 'published' ORDER BY id`,
     ),
     db.prepare(
-      `SELECT f.source_id AS source, f.target_id AS target, f.note
+      `SELECT f.source_id AS source, f.target_id AS target, f.note, f.kind
          FROM flows f
          JOIN articles s ON s.id = f.source_id AND s.status = 'published'
          JOIN articles t ON t.id = f.target_id AND t.status = 'published'
@@ -116,26 +118,24 @@ export function citationStatements(db, articleId, refs) {
   return stmts;
 }
 
-/** The flows an article's own form declared, split into its two lists. */
+/** The connections an article's own form declared: [{ id, kind, note, title, status }]. */
 export async function getDeclaredFlows(db, id) {
   const { results } = await db
     .prepare(
-      `SELECT f.source_id, f.target_id, f.note, o.title AS other_title, o.status AS other_status
+      `SELECT f.source_id, f.note, f.kind, o.title AS other_title, o.status AS other_status
          FROM flows f
-         JOIN articles o ON o.id = CASE WHEN f.source_id = ?1 THEN f.target_id ELSE f.source_id END
-        WHERE f.declared_by = ?1
-        ORDER BY o.title`,
+         JOIN articles o ON o.id = f.source_id
+        WHERE f.declared_by = ?1 AND f.target_id = ?1
+        ORDER BY f.rowid`,
     )
     .bind(id)
     .all();
-  const builds_on = [];
-  const feeds_into = [];
-  for (const r of results) {
-    if (r.target_id === id) builds_on.push({ id: r.source_id, note: r.note, title: r.other_title, status: r.other_status });
-    else feeds_into.push({ id: r.target_id, note: r.note, title: r.other_title, status: r.other_status });
-  }
-  return { builds_on, feeds_into };
+  return { connections: results.map((r) => ({ id: r.source_id, kind: normaliseKind(r.kind), note: r.note, title: r.other_title, status: r.other_status })) };
 }
+
+/** Revisions saved before connections had types listed "builds on" and "feeds into". */
+const revisionConnections = (flows) =>
+  Array.isArray(flows?.connections) ? flows.connections : (flows?.builds_on || []).map((f) => ({ ...f, kind: 'builds_on' }));
 
 /** A full article (body included). `status` limits which ones can be seen. */
 export async function getArticle(db, id, { status = 'published' } = {}) {
@@ -152,14 +152,14 @@ export async function getRevision(db, id) {
   return {
     ...row,
     tags: parseJson(row.tags, []),
-    flows: parseJson(row.flows, { builds_on: [], feeds_into: [] }),
+    flows: { connections: revisionConnections(parseJson(row.flows, {})) },
     refs: row.refs == null ? null : parseJson(row.refs, null),
   };
 }
 
-/** Throws a 400 unless every linked article exists and is published. */
-export async function requirePublishedTargets(db, flows) {
-  const ids = [...new Set([...flows.builds_on, ...flows.feeds_into].map((f) => f.id))];
+/** Throws a 400 unless every connected article exists and is published. */
+export async function requirePublishedTargets(db, { connections }) {
+  const ids = [...new Set(connections.map((c) => c.id))];
   if (!ids.length) return;
   const { results } = await db
     .prepare(`SELECT id FROM articles WHERE status = 'published' AND id IN (${ids.map(() => '?').join(', ')})`)
@@ -168,31 +168,33 @@ export async function requirePublishedTargets(db, flows) {
   const found = new Set(results.map((r) => r.id));
   const missing = ids.filter((id) => !found.has(id));
   if (missing.length) {
-    throw new HttpError(400, 'Some linked articles are no longer on the map. Remove them and try again.', {
-      errors: [{ field: 'builds_on', message: `Not found: ${missing.join(', ')}` }],
+    throw new HttpError(400, 'Some connected pieces are no longer on the map. Remove them and try again.', {
+      errors: [{ field: 'connections', message: `Not found: ${missing.join(', ')}` }],
     });
   }
 }
 
-/** Statements that insert an article's declared flows. Existing identical flows are kept. */
-export function flowInserts(db, id, { builds_on, feeds_into }) {
-  const sql = 'INSERT OR IGNORE INTO flows (source_id, target_id, note, declared_by) VALUES (?, ?, ?, ?)';
-  return [
-    ...builds_on.map((f) => db.prepare(sql).bind(f.id, id, f.note || null, id)),
-    ...feeds_into.map((f) => db.prepare(sql).bind(id, f.id, f.note || null, id)),
-  ];
+/** Statements that insert an article's connections, each running from the piece connected to into this one. */
+export function flowInserts(db, id, { connections }) {
+  const sql = 'INSERT OR IGNORE INTO flows (source_id, target_id, note, declared_by, kind) VALUES (?, ?, ?, ?, ?)';
+  return connections.map((c) => db.prepare(sql).bind(c.id, id, c.note || null, id, normaliseKind(c.kind)));
 }
 
+/**
+ * Statements that replace an article's connections. Only those running into
+ * it are replaced: older pieces could also declare "feeds into" links out of
+ * themselves, which the form no longer shows, and those are kept as they are.
+ */
 export function replaceFlows(db, id, flows) {
-  return [db.prepare('DELETE FROM flows WHERE declared_by = ?').bind(id), ...flowInserts(db, id, flows)];
+  return [db.prepare('DELETE FROM flows WHERE declared_by = ?1 AND target_id = ?1').bind(id), ...flowInserts(db, id, flows)];
 }
 
 export async function insertArticle(db, a, flows) {
   await db.batch([
     db
       .prepare(
-        `INSERT INTO articles (id, title, pen_name, signature, edit_hash, body, summary, external_url, tags, status, sample, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+        `INSERT INTO articles (id, title, pen_name, signature, edit_hash, body, summary, external_url, tags, status, sample, created_at, account)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
       )
       .bind(
         a.id,
@@ -206,6 +208,7 @@ export async function insertArticle(db, a, flows) {
         JSON.stringify(a.tags),
         a.status,
         today(),
+        a.account || null,
       ),
     ...flowInserts(db, a.id, flows),
     ...citationStatements(db, a.id, a.references || []),
@@ -239,7 +242,7 @@ export function saveRevision(db, id, v) {
       v.body,
       v.external_url,
       JSON.stringify(v.tags),
-      JSON.stringify({ builds_on: v.builds_on, feeds_into: v.feeds_into }),
+      JSON.stringify({ connections: v.connections }),
       v.references === undefined ? null : JSON.stringify(v.references),
       today(),
     )
@@ -282,11 +285,11 @@ export async function insertSamples(db) {
     const parsed = refs.map((r) => ({ ...r, ...(({ value, kind }) => ({ url: value, kind }))(normaliseSourceUrl(r.url)) }));
     stmts.push(...citationStatements(db, articleId, parsed));
   }
-  for (const [source, target, note] of SAMPLE_FLOWS) {
+  for (const [source, target, note, kind] of SAMPLE_FLOWS) {
     stmts.push(
       db
-        .prepare('INSERT OR IGNORE INTO flows (source_id, target_id, note, declared_by) VALUES (?, ?, ?, ?)')
-        .bind(source, target, note, target),
+        .prepare('INSERT OR IGNORE INTO flows (source_id, target_id, note, declared_by, kind) VALUES (?, ?, ?, ?, ?)')
+        .bind(source, target, note, target, normaliseKind(kind)),
     );
   }
   await db.batch(stmts);

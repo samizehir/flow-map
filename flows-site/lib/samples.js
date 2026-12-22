@@ -195,20 +195,21 @@ That single rule is enough to read the whole map. Follow arrows backwards for wh
   },
 ];
 
+// [connected piece, piece that connects to it, note, kind] (see public/js/connections.js).
 export const SAMPLE_FLOWS = [
-  ['sample0001', 'sample0002', 'Once you follow actors, objects turn out to be among them.'],
-  ['sample0001', 'sample0003', 'A traced network is itself a drawing that makes an argument.'],
-  ['sample0003', 'sample0012', 'What a single line on a map is allowed to claim.'],
-  ['sample0003', 'sample0006', 'Linking notes is mapping your own thinking.'],
-  ['sample0002', 'sample0008', 'A paved path is an instruction; the worn path is the answer.'],
-  ['sample0002', 'sample0010', 'Objects act most visibly when they fail.'],
-  ['sample0004', 'sample0005', 'Slow reading leaves marks.'],
-  ['sample0005', 'sample0006', 'Margin notes, freed from the book, start linking up.'],
-  ['sample0004', 'sample0007', 'Slowness as a method moves from page to pavement.'],
-  ['sample0007', 'sample0008', null],
-  ['sample0007', 'sample0009', 'Walking slowly enough to read what the street kept.'],
-  ['sample0006', 'sample0011', 'Linked notes, published, start to loop.'],
-  ['sample0011', 'sample0001', 'Back to following the actors, this time your own ideas.'],
+  ['sample0001', 'sample0002', 'Once you follow actors, objects turn out to be among them.', 'builds_on'],
+  ['sample0001', 'sample0003', 'A traced network is itself a drawing that makes an argument.', 'builds_on'],
+  ['sample0003', 'sample0012', 'What a single line on a map is allowed to claim.', 'comment'],
+  ['sample0003', 'sample0006', 'Linking notes is mapping your own thinking.', 'builds_on'],
+  ['sample0002', 'sample0008', 'A paved path is an instruction; the worn path is the answer.', 'critique'],
+  ['sample0002', 'sample0010', 'Objects act most visibly when they fail.', 'builds_on'],
+  ['sample0004', 'sample0005', 'Slow reading leaves marks.', 'comment'],
+  ['sample0005', 'sample0006', 'Margin notes, freed from the book, start linking up.', 'builds_on'],
+  ['sample0004', 'sample0007', 'Slowness as a method moves from page to pavement.', 'builds_on'],
+  ['sample0007', 'sample0008', null, 'related'],
+  ['sample0007', 'sample0009', 'Walking slowly enough to read what the street kept.', 'builds_on'],
+  ['sample0006', 'sample0011', 'Linked notes, published, start to loop.', 'builds_on'],
+  ['sample0011', 'sample0001', 'Back to following the actors, this time your own ideas.', 'builds_on'],
 ];
 
 // References (the sub-layer): well-known public pages, so the map shows how

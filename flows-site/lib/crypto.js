@@ -70,3 +70,52 @@ export async function signatureFor(secret, sigKey) {
 export async function editHashFor(secret, articleId, sigKey) {
   return hex(await hmac(secret, `edit|${articleId}|${sigKey}`));
 }
+
+// --- Shepherd accounts --------------------------------------------------------
+//
+// An account is a username and passphrase. Its key is the same hash a signature
+// has always used, so a pen name signed with a passphrase and the account with
+// that username are one and the same:
+//
+//   key = SHA-256(SITE_SALT + lower(username) + ":" + passphrase)
+//
+// The site checks a passphrase against HMAC(SIGNING_SECRET, "acct|" + key), and
+// also keeps the passphrase itself, encrypted, so the admin can read it back.
+
+/** Mirrors computeSigKey() in public/js/tripcode.js. `nameId` is the lower-case cleaned name. */
+export async function accountKey(salt, nameId, passphrase) {
+  return hex(await sha256(`${salt}${nameId}:${normalisePassphrase(passphrase)}`));
+}
+
+export const normalisePassphrase = (p) => String(p ?? '').normalize('NFC').trim();
+
+export async function passCheckFor(secret, key) {
+  return hex(await hmac(secret, `acct|${key}`));
+}
+
+const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
+const unb64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+async function vaultKey(secret) {
+  const raw = await sha256(`passphrase-vault|${secret}`);
+  return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+/** Encrypts a passphrase for storage: "v1.<iv>.<ciphertext>", base64. */
+export async function sealText(secret, text) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await vaultKey(secret), enc.encode(text)));
+  return `v1.${b64(iv)}.${b64(ct)}`;
+}
+
+/** The reverse of sealText(); null if it can't be opened (for instance after SIGNING_SECRET changed). */
+export async function openText(secret, sealed) {
+  try {
+    const [v, iv, ct] = String(sealed || '').split('.');
+    if (v !== 'v1') return null;
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, await vaultKey(secret), unb64(ct));
+    return new TextDecoder().decode(plain);
+  } catch {
+    return null;
+  }
+}

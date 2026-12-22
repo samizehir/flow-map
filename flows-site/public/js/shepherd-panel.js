@@ -1,0 +1,301 @@
+// The shepherd panel, top right of the map: who you are, your herd, and your
+// shepherd's hat and clothes. Guests can create a shepherd (a username and
+// passphrase) or log in to one, so their herd and outfit follow them to any
+// device.
+
+import { h, s, clear, append } from './dom.js';
+import { COLOURS, HATS, PARTS, colourHex } from './outfit.js';
+import { shepherdAvatar, shepherdGlyph, wearColours } from './shepherd.js';
+
+export const PASS_HINT = 'Use the same passphrase each time in order to edit or withdraw your pieces later. Please note it down somewhere.';
+
+const plural = (n, word) => (word === 'sheep' ? `${n} sheep` : `${n} ${word}${n === 1 ? '' : 's'}`);
+
+/**
+ *   root: the #shepherd element (holds #shepherd-button, #shepherd-card, .sp-plus, #herd-announce)
+ *   herd: from createHerd()
+ *   config: the site config (config.signing: whether accounts work here)
+ *   onLogin(): after logging in or creating a shepherd (the herd may have grown)
+ *   onLogout(): after logging out or deleting the shepherd
+ *   onReset(): after a guest starts a new herd
+ */
+export function createShepherdPanel({ root, herd, config, onLogin = () => {}, onLogout = () => {}, onReset = () => {} }) {
+  const button = root.querySelector('#shepherd-button');
+  const card = root.querySelector('#shepherd-card');
+  const plus = root.querySelector('.sp-plus');
+  const announce = root.querySelector('#herd-announce');
+  let tab = 'create';
+  let status = '';
+
+  function renderChip() {
+    const account = herd.account;
+    const n = herd.count;
+    clear(button);
+    append(
+      button,
+      shepherdAvatar(herd.outfit, { size: 22 }),
+      h('span', { class: ['sp-name', !account && 'is-guest'], text: account ? account.username : 'Shepherd' }),
+      h(
+        'span',
+        { class: 'sp-count' },
+        sheepIcon(),
+        h('span', { id: 'herd-count', text: String(n) }),
+      ),
+    );
+    button.setAttribute('aria-label', `${account ? `Shepherd ${account.username}` : 'Your shepherd'}: ${plural(n, 'animal')} in the herd`);
+    button.classList.toggle('is-logged-in', Boolean(account));
+    document.documentElement.style.setProperty('--shepherd-room', `${button.offsetWidth + 10}px`);
+  }
+
+  function tally() {
+    const kinds = herd.animals().reduce((m, a) => ((m[a.kind] = (m[a.kind] || 0) + 1), m), {});
+    const parts = ['sheep', 'cow', 'goat'].filter((k) => kinds[k]).map((k) => plural(kinds[k], k));
+    const n = herd.count;
+    return n ? `${plural(n, 'animal')}: ${parts.join(', ')}. One for every piece read to the end.` : 'Read a piece to the end and an animal joins your herd.';
+  }
+
+  function renderCard() {
+    const focused = card.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    const values = Object.fromEntries([...card.querySelectorAll('input[data-key]')].map((i) => [i.dataset.key, i.value]));
+    clear(card);
+    const account = herd.account;
+    append(
+      card,
+      h(
+        'div',
+        { class: 'sp-head' },
+        shepherdAvatar(herd.outfit, { size: 46 }),
+        h('h2', {}, account ? account.username : 'Your shepherd', account?.signature ? h('span', { class: 'mark', text: ` ◆${account.signature}` }) : null),
+        h('p', { text: tally() }),
+      ),
+    );
+    if (account) {
+      append(card, h('p', { class: 'hint', text: 'Logged in. Your herd and outfit are kept with your shepherd, so they follow you to any device where you log in. Pieces you submit are signed with this name.' }));
+    } else if (config.signing) {
+      append(card, h('p', { class: 'hint', text: 'Your herd lives in this browser. Create a shepherd, or log in to yours, to keep it on every device you use.' }), accountForms(values));
+    } else {
+      append(card, h('p', { class: 'hint', text: 'Your herd lives in this browser. (Shepherd accounts aren’t set up on this site yet.)' }));
+    }
+    append(card, outfitPicker());
+    append(card, h('p', { class: 'form-status', role: 'status', 'aria-live': 'polite', text: status }));
+    append(card, actions(account));
+    if (focused) card.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+  }
+
+  function accountForms(values) {
+    const tabs = h(
+      'div',
+      { class: 'sp-tabs', role: 'tablist' },
+      [
+        ['create', 'Create a shepherd'],
+        ['login', 'Log in'],
+      ].map(([id, label]) =>
+        h('button', {
+          type: 'button',
+          role: 'tab',
+          'aria-selected': String(tab === id),
+          dataset: { key: `tab-${id}` },
+          text: label,
+          onclick: () => {
+            tab = id;
+            status = '';
+            renderCard();
+          },
+        }),
+      ),
+    );
+    const name = h('input', { id: 'sp-username', type: 'text', maxlength: 40, autocomplete: 'username', spellcheck: 'false', required: true, dataset: { key: 'username' }, value: values.username || '' });
+    const pass = h('input', { id: 'sp-pass', type: 'password', autocomplete: tab === 'create' ? 'new-password' : 'current-password', spellcheck: 'false', required: true, dataset: { key: 'pass' }, value: values.pass || '' });
+    const form = h(
+      'form',
+      { class: 'sp-form', 'aria-label': tab === 'create' ? 'Create a shepherd' : 'Log in' },
+      h('label', { for: 'sp-username', text: tab === 'create' ? 'Choose a username' : 'Username' }),
+      name,
+      tab === 'create' ? h('p', { class: 'hint', text: 'This is also the pen name your signed pieces appear under. It must be unique.' }) : null,
+      h('label', { for: 'sp-pass', text: 'Passphrase' }),
+      pass,
+      tab === 'create'
+        ? [
+            h('p', { class: 'sp-note', text: PASS_HINT }),
+            h('p', { class: 'hint', text: 'At least 8 characters; four or five unrelated words are best. The site keeps your passphrase encrypted, and the site owner can read it to help if you lose it.' }),
+          ]
+        : null,
+      h('button', { type: 'submit', class: 'button small primary', text: tab === 'create' ? 'Create shepherd' : 'Log in' }),
+    );
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      status = tab === 'create' ? 'Creating your shepherd…' : 'Logging in…';
+      renderCard();
+      try {
+        if (tab === 'create') await herd.register(name.value, pass.value);
+        else await herd.login(name.value, pass.value);
+        status = tab === 'create' ? 'Your shepherd is ready. Note your passphrase down somewhere.' : `Welcome back, ${herd.account.username}.`;
+        renderCard();
+        renderChip();
+        onLogin();
+      } catch (err) {
+        status = err.errors?.[0]?.message || err.message;
+        renderCard();
+      }
+    });
+    return [tabs, form];
+  }
+
+  function outfitPicker() {
+    const outfit = herd.outfit;
+    const set = (change) => herd.setOutfit({ ...herd.outfit, ...change });
+    return h(
+      'div',
+      { class: 'sp-outfit' },
+      h('h3', { text: 'hat' }),
+      h(
+        'div',
+        { class: 'sp-hats', role: 'group', 'aria-label': 'Hat' },
+        HATS.map((hat) => {
+          const pic = s('svg', { viewBox: '-5 -19 11 8.5', width: 34, height: 26, 'aria-hidden': 'true' }, shepherdGlyph({ ...outfit, hat: hat.id }));
+          wearColours(pic, outfit);
+          return h('button', { type: 'button', class: 'sp-hat', 'aria-pressed': String(outfit.hat === hat.id), dataset: { key: `hat-${hat.id}` }, onclick: () => set({ hat: hat.id }) }, pic, hat.label);
+        }),
+      ),
+      h('h3', { text: 'colours' }),
+      PARTS.map((part) =>
+        h(
+          'div',
+          { class: 'sp-colour-row', role: 'group', 'aria-label': `${part.label} colour` },
+          h('span', { text: part.label }),
+          h(
+            'div',
+            { class: 'sp-swatches' },
+            COLOURS.map((c) => {
+              const sw = h('button', {
+                type: 'button',
+                class: 'sp-swatch',
+                title: c.label,
+                'aria-label': `${part.label}: ${c.label}`,
+                'aria-pressed': String(outfit[part.id] === c.id),
+                dataset: { key: `${part.id}-${c.id}` },
+                onclick: () => set({ [part.id]: c.id }),
+              });
+              sw.style.setProperty('--sw', colourHex(c.id));
+              return sw;
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+
+  function actions(account) {
+    if (account) {
+      return h(
+        'div',
+        { class: 'sp-actions' },
+        h('button', {
+          type: 'button',
+          class: 'button small',
+          dataset: { key: 'logout' },
+          text: 'Log out',
+          onclick: () => {
+            if (!window.confirm('Log out on this device? Your herd stays with your shepherd, ready for when you log in again.')) return;
+            herd.logout();
+            status = 'Logged out.';
+            renderAll();
+            onLogout();
+          },
+        }),
+        h('button', {
+          type: 'button',
+          class: 'link-button danger-link',
+          dataset: { key: 'delete' },
+          text: 'Delete this shepherd',
+          onclick: async () => {
+            if (!window.confirm(`Delete the shepherd “${account.username}”? The herd, outfit and stored passphrase are deleted from the site and the name becomes free. Pieces you signed stay up.`)) return;
+            try {
+              await herd.deleteAccount();
+              status = 'Your shepherd is deleted.';
+              renderAll();
+              onLogout();
+            } catch (err) {
+              status = err.message;
+              renderCard();
+            }
+          },
+        }),
+      );
+    }
+    return h(
+      'div',
+      { class: 'sp-actions' },
+      h('button', {
+        type: 'button',
+        class: 'link-button',
+        dataset: { key: 'reset' },
+        text: 'Start a new herd',
+        onclick: () => {
+          if (!window.confirm('Start a new herd? The animals in this browser go.')) return;
+          herd.reset();
+          renderAll();
+          onReset();
+        },
+      }),
+    );
+  }
+
+  function renderAll() {
+    renderChip();
+    if (!card.hidden) renderCard();
+  }
+
+  function toggle(open = card.hidden) {
+    if (open) {
+      status = '';
+      renderCard();
+    }
+    card.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) card.querySelector('input, button')?.focus({ preventScroll: true });
+  }
+
+  button.addEventListener('click', () => toggle());
+  document.addEventListener('pointerdown', (e) => {
+    if (!card.hidden && !e.target.closest('#shepherd')) toggle(false);
+  });
+  card.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      toggle(false);
+      button.focus();
+    }
+  });
+
+  renderChip();
+
+  return {
+    render: renderAll,
+    toggle,
+    get open() {
+      return !card.hidden;
+    },
+    /** A new animal: the counter lights up and "+1 sheep" rises from it. */
+    celebrate(animal, title) {
+      renderChip();
+      button.classList.remove('is-plus');
+      plus.classList.remove('is-rising');
+      void button.offsetWidth; // restart the animations
+      plus.textContent = `+1 ${animal.kind}`;
+      button.classList.add('is-plus');
+      plus.classList.add('is-rising');
+      announce.textContent = `A ${animal.kind} from “${title}” joins your herd: ${plural(herd.count, 'animal')}.`;
+    },
+  };
+}
+
+function sheepIcon() {
+  return s(
+    'svg',
+    { viewBox: '0 0 16 12', width: 17, height: 13, 'aria-hidden': 'true', focusable: 'false' },
+    s('path', { d: 'M2.5 6.4a1.6 1.6 0 0 1 1.4-2.1 1.8 1.8 0 0 1 3-.5 1.7 1.7 0 0 1 2.4 1.3 1.5 1.5 0 0 1-.6 2.8H3.7A1.5 1.5 0 0 1 2.5 6.4Z', fill: 'currentColor', opacity: '.25', stroke: 'currentColor', 'stroke-width': '1' }),
+    s('ellipse', { cx: '11.6', cy: '5.6', rx: '1.4', ry: '1.1', fill: 'currentColor' }),
+    s('path', { d: 'M4.2 8v2.4M7.6 8v2.4', stroke: 'currentColor', 'stroke-width': '1', 'stroke-linecap': 'round' }),
+  );
+}

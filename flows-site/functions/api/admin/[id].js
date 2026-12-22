@@ -1,6 +1,8 @@
-// GET    /api/admin/:id — any article (any status), with its declared flows and pending edit.
+// GET    /api/admin/:id — any article (any status), with its connections, pending edit,
+//                        and the shepherd who signed it (with their passphrase).
 // PATCH  /api/admin/:id — edit title, pen name, body, summary, link, tags and flows.
 // DELETE /api/admin/:id — delete the article, its flows and any pending edit.
+import { getAccount, revealPassphrase } from '../../../lib/accounts.js';
 import { deleteArticle, getArticle, getRevision, requirePublishedTargets, updateStatements } from '../../../lib/db.js';
 import { HttpError, json, readJson, requireId } from '../../../lib/http.js';
 import { validateArticle } from '../../../lib/validate.js';
@@ -9,7 +11,10 @@ export async function onRequestGet({ env, params }) {
   const id = requireId(params);
   const article = await getArticle(env.DB, id, { status: null });
   if (!article) throw new HttpError(404, 'No such article.');
-  return json({ ...article, revision: await getRevision(env.DB, id) });
+  const link = await env.DB.prepare('SELECT account FROM articles WHERE id = ?').bind(id).first('account');
+  const account = link ? await getAccount(env.DB, link) : null;
+  const shepherd = account ? { username: account.username, passphrase: await revealPassphrase(env, account) } : null;
+  return json({ ...article, shepherd, revision: await getRevision(env.DB, id) });
 }
 
 export async function onRequestPatch({ env, params, request }) {

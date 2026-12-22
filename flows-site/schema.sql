@@ -14,16 +14,18 @@ CREATE TABLE IF NOT EXISTS articles (
   status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'published', 'rejected')),
   sample       INTEGER NOT NULL DEFAULT 0,      -- 1 for the shipped sample articles
   created_at   TEXT NOT NULL,                   -- YYYY-MM-DD
-  updated_at   TEXT                             -- YYYY-MM-DD of the last approved edit
+  updated_at   TEXT,                            -- YYYY-MM-DD of the last approved edit
+  account      TEXT                             -- the shepherd account that signed it (accounts.id), if any
 );
 
 CREATE INDEX IF NOT EXISTS articles_status ON articles (status);
 
 CREATE TABLE IF NOT EXISTS flows (
-  source_id   TEXT NOT NULL REFERENCES articles (id) ON DELETE CASCADE, -- upstream article
-  target_id   TEXT NOT NULL REFERENCES articles (id) ON DELETE CASCADE, -- article that builds on it
-  note        TEXT,                                                    -- <= 200 chars: how the idea carries over
-  declared_by TEXT NOT NULL REFERENCES articles (id) ON DELETE CASCADE, -- the article whose form declared this flow
+  source_id   TEXT NOT NULL REFERENCES articles (id) ON DELETE CASCADE, -- the piece connected to
+  target_id   TEXT NOT NULL REFERENCES articles (id) ON DELETE CASCADE, -- the piece that critiques, comments on, builds on or relates to it
+  note        TEXT,                                                    -- <= 200 chars: how they connect
+  declared_by TEXT NOT NULL REFERENCES articles (id) ON DELETE CASCADE, -- the article whose form declared this connection
+  kind        TEXT NOT NULL DEFAULT 'builds_on' CHECK (kind IN ('critique', 'comment', 'builds_on', 'related')),
   PRIMARY KEY (source_id, target_id),
   CHECK (source_id <> target_id)
 );
@@ -39,7 +41,7 @@ CREATE TABLE IF NOT EXISTS revisions (
   body         TEXT NOT NULL DEFAULT '',
   external_url TEXT,
   tags         TEXT NOT NULL DEFAULT '[]',
-  flows        TEXT NOT NULL DEFAULT '{"builds_on":[],"feeds_into":[]}', -- JSON
+  flows        TEXT NOT NULL DEFAULT '{"connections":[]}', -- JSON
   refs         TEXT,                            -- JSON list of references, or NULL for "unchanged"
   created_at   TEXT NOT NULL                    -- YYYY-MM-DD
 );
@@ -63,10 +65,16 @@ CREATE TABLE IF NOT EXISTS citations (
 
 CREATE INDEX IF NOT EXISTS citations_source ON citations (source_id);
 
-CREATE TABLE IF NOT EXISTS herds (
-  id         TEXT PRIMARY KEY,
-  read       TEXT NOT NULL DEFAULT '[]',        -- JSON list of article ids, in the order they were read
+CREATE TABLE IF NOT EXISTS accounts (
+  id         TEXT PRIMARY KEY,                  -- the username in lower case: unique
+  username   TEXT NOT NULL,                     -- as the shepherd wrote it (<= 40 chars)
+  pass_check TEXT NOT NULL,                     -- HMAC(SIGNING_SECRET, "acct|" + key): checks the passphrase at login
+  pass_enc   TEXT NOT NULL,                     -- the passphrase, AES-GCM encrypted with a key derived from SIGNING_SECRET
+  signature  TEXT NOT NULL,                     -- the public 8-character mark
+  read       TEXT NOT NULL DEFAULT '[]',        -- JSON list of article ids read to the end, in order
   at         TEXT,                              -- JSON { kind: 'article' | 'village', id }: where the shepherd stands
+  outfit     TEXT,                              -- JSON: hat and clothes
+  created_at TEXT NOT NULL,                     -- YYYY-MM-DD
   updated_at TEXT NOT NULL                      -- YYYY-MM-DD
 );
 

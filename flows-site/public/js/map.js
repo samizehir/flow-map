@@ -3,12 +3,11 @@
 // Everything from the API reaches the DOM as text nodes only.
 
 import { h, s, clear, prefersReducedMotion, byline, append } from './dom.js';
-import { degree, hash32, nodeRadius, placeSources } from './graph.js';
+import { degree, hash32, neighbours, nodeRadius, placeSources } from './graph.js';
 import { describeSource } from './sources.js';
 import { createSimulation, settle } from './layout.js';
 import { animalGlyph, createPlateauLayer, villageGlyph } from './plateau.js';
 import { createShepherd } from './shepherd.js';
-import { createFlowPopups } from './popups.js';
 import { villageRadius } from './terrain.js';
 
 const MIN_K = 0.15;
@@ -49,7 +48,6 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
   const tooltip = h('div', { class: 'tooltip', role: 'tooltip', hidden: true });
   const refCard = h('div', { class: 'ref-card', role: 'dialog', 'aria-label': 'Reference', hidden: true });
   container.append(svg, tooltip, refCard);
-  const popups = createFlowPopups(container, { onSelect: (id) => onSelect(id) });
 
   let nodes = [];
   let byId = new Map();
@@ -82,7 +80,6 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
       scheduleLabels();
     }
     if (!refCard.hidden) positionRefCard();
-    schedulePopups();
   }
 
   // --- labels: greedy placement so titles don't overlap each other or other nodes ---
@@ -248,15 +245,16 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
       const uy = ey / el;
       const tipX = b.px - ux * (b.r + 2);
       const tipY = b.py - uy * (b.r + 2);
-      const x2 = tipX - ux * (HEAD - 1.5);
-      const y2 = tipY - uy * (HEAD - 1.5);
+      // Related ideas have no arrowhead: the tie runs right up to the circle.
+      const back = e.directed ? HEAD - 1.5 : 0.5;
+      const x2 = tipX - ux * back;
+      const y2 = tipY - uy * back;
       const d = `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`;
       e.line.setAttribute('d', d);
-      e.flow.setAttribute('d', d);
-      e.head.setAttribute('transform', `translate(${tipX},${tipY}) rotate(${(Math.atan2(uy, ux) * 180) / Math.PI})`);
+      if (e.flow) e.flow.setAttribute('d', d);
+      if (e.head) e.head.setAttribute('transform', `translate(${tipX},${tipY}) rotate(${(Math.atan2(uy, ux) * 180) / Math.PI})`);
     }
     placeRefs();
-    schedulePopups();
     if (plateauOn() && landscapeReady) {
       // Plateaus follow their pieces at once; paths, rivers and mountains are
       // rebuilt once the map has stopped moving.
@@ -319,7 +317,6 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
     onMove(p) {
       // Keep the shepherd in view while they walk, unless the reader is looking around.
       if (following && !animation && performance.now() - lastTouched > 2500) centerOn(p);
-      schedulePopups();
     },
   });
 
@@ -328,37 +325,6 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
     const area = visibleArea();
     t = { k: t.k, x: area.x + area.w / 2 - p.x * t.k, y: area.y + area.h * 0.45 - p.y * t.k };
     applyTransform();
-  }
-
-  // --- flow pop-ups ----------------------------------------------------------------
-
-  let popupFrame = null;
-  let popupData = null;
-  function schedulePopups() {
-    if (popupFrame || !popupData) return;
-    popupFrame = requestAnimationFrame(layoutPopups);
-  }
-  function layoutPopups() {
-    popupFrame = null;
-    if (!popupData) return;
-    const toScreen = (p) => ({ x: p.x * t.k + t.x, y: p.y * t.k + t.y });
-    const sel = byId.get(popupData.anchor);
-    // On the landscape the pop-ups gather round the shepherd; in the network, round the piece.
-    const anchorPoint = plateauOn() && shepherd.placed ? shepherd.position : sel ? { x: sel.px, y: sel.py } : null;
-    if (!anchorPoint) return;
-    // Keep clear of the shepherd and herd (or of the selected circle in the network).
-    const onLand = plateauOn() && shepherd.placed;
-    const k = t.k;
-    const keepClear = onLand ? { left: 26 * k, right: 26 * k, up: 26 * k, down: 10 * k } : { left: (sel.r + 8) * k, right: (sel.r + 8) * k, up: (sel.r + 8) * k, down: (sel.r + 8) * k };
-    popups.layout(
-      toScreen(anchorPoint),
-      (id) => {
-        const n = byId.get(id);
-        return n ? toScreen({ x: n.px, y: n.py }) : null;
-      },
-      visibleArea(),
-      { keepClear },
-    );
   }
 
   function setMode(next) {
@@ -371,7 +337,6 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
     if (plateauOn()) reshapeLandscape();
     else placeRefs();
     scheduleLabels();
-    schedulePopups();
   }
 
   // --- references --------------------------------------------------------------
@@ -550,11 +515,16 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
     buildRefs();
     for (const e of edges) {
       e.line = s('path', { class: 'edge-line' });
-      e.flow = s('path', { class: 'edge-flow' });
-      // Each edge's particles start at a different phase so they don't march in step.
-      e.flow.style.animationDelay = `${-((hash32(e.key) % 1000) / 1000) * 3.2}s`;
-      e.head = s('path', { class: 'edge-head', d: `M0,0 L${-HEAD},-3.3 L${-HEAD + 1.5},0 L${-HEAD},3.3 Z` });
-      e.el = s('g', { class: 'edge' }, e.line, e.flow, e.head);
+      e.flow = null;
+      e.head = null;
+      if (e.directed) {
+        // Ideas flow along critiques, comments and building on; related ideas are simply joined.
+        e.flow = s('path', { class: 'edge-flow' });
+        // Each edge's particles start at a different phase so they don't march in step.
+        e.flow.style.animationDelay = `${-((hash32(e.key) % 1000) / 1000) * 3.2}s`;
+        e.head = s('path', { class: 'edge-head', d: `M0,0 L${-HEAD},-3.3 L${-HEAD + 1.5},0 L${-HEAD},3.3 Z` });
+      }
+      e.el = s('g', { class: ['edge', `kind-${e.kind}`], dataset: { kind: e.kind } }, e.line, e.flow, e.head);
       edgeLayer.append(e.el);
     }
     const maxChars = container.clientWidth < 520 ? 26 : 48;
@@ -594,12 +564,14 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
     for (const n of nodes) {
       const up = hl?.up.has(n.id) || false;
       const down = hl?.down.has(n.id) || false;
+      const rel = (!up && !down && hl?.related.has(n.id)) || false;
       const isSel = n.id === selected;
-      const faded = (selected && !isSel && !up && !down) || (!isSel && !visible(n.id));
+      const faded = (selected && !isSel && !up && !down && !rel) || (!isSel && !visible(n.id));
       const c = n.el.classList;
       c.toggle('is-selected', isSel);
       c.toggle('is-up', up);
       c.toggle('is-down', down);
+      c.toggle('is-related', rel);
       c.toggle('is-faded', Boolean(faded));
       n.el.setAttribute('aria-pressed', isSel ? 'true' : 'false');
       if (n.plateauEl) {
@@ -607,21 +579,21 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
         pc.toggle('is-selected', isSel);
         pc.toggle('is-up', up);
         pc.toggle('is-down', down);
+        pc.toggle('is-related', rel);
         pc.toggle('is-faded', Boolean(faded));
       }
     }
     for (const e of edges) {
       const up = hl?.upEdges.has(e.key) || false;
       const down = hl?.downEdges.has(e.key) || false;
-      const faded = (selected && !up && !down) || !visible(e.source.id) || !visible(e.target.id);
-      const c = e.el.classList;
-      c.toggle('is-up', up);
-      c.toggle('is-down', down);
-      c.toggle('is-faded', Boolean(faded) && !(up || down));
-      if (e.trailEl) {
-        e.trailEl.classList.toggle('is-up', up);
-        e.trailEl.classList.toggle('is-down', down);
-        e.trailEl.classList.toggle('is-faded', Boolean(faded) && !(up || down));
+      const rel = hl?.relatedEdges.has(e.key) || false;
+      const lit = up || down || rel;
+      const faded = (selected && !lit) || !visible(e.source.id) || !visible(e.target.id);
+      for (const c of [e.el.classList, e.trailEl?.classList].filter(Boolean)) {
+        c.toggle('is-up', up);
+        c.toggle('is-down', down);
+        c.toggle('is-related', rel);
+        c.toggle('is-faded', Boolean(faded) && !lit);
       }
     }
     // References: the selected piece's own are drawn darker, with their [n] numbers.
@@ -662,10 +634,10 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
     // New nodes start beside an existing neighbour so they fly in from somewhere sensible.
     for (const n of nodes) {
       if (n.x !== undefined || !previous.size) continue;
-      const near = [...index.parents.get(n.id), ...index.children.get(n.id)].map((x) => byId.get(x.id)).find((m) => m && m.x !== undefined);
+      const near = neighbours(index, n.id).map((x) => byId.get(x.id)).find((m) => m && m.x !== undefined);
       if (near) Object.assign(n, { x: near.x + 30, y: near.y + 20 });
     }
-    edges = index.edges.map((e) => ({ key: e.key, source: byId.get(e.source), target: byId.get(e.target) }));
+    edges = index.edges.map((e) => ({ key: e.key, kind: e.kind, directed: e.directed, source: byId.get(e.source), target: byId.get(e.target) }));
 
     if (simulation) simulation.stop();
     const aspect = (container.clientWidth || 1) / (container.clientHeight || 1);
@@ -995,12 +967,6 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
     follow(on) {
       following = on;
       if (on && shepherd.placed && plateauOn()) centerOn(shepherd.position);
-    },
-    /** Prior / onward pop-ups for a piece ({ anchor: id, up, down, moreUp, moreDown, loops }), or null. */
-    setFlowPopups(data) {
-      popupData = data;
-      popups.set(data);
-      schedulePopups();
     },
     /** Fly to the shepherd if on the landscape, else to the piece. */
     flyToReader(id, opts) {

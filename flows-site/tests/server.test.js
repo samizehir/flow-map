@@ -67,10 +67,10 @@ test('validation: length limits on every field', () => {
     summary: long(301),
     body: long(100 * 1024 + 1),
     tags: Array.from({ length: 9 }, (_, i) => `t${i}`),
-    builds_on: Array.from({ length: 21 }, (_, i) => ({ id: `a${String(i).padStart(9, '0')}` })),
+    connections: Array.from({ length: 21 }, (_, i) => ({ id: `a${String(i).padStart(9, '0')}`, kind: 'comment' })),
   });
   const fields = new Set(errors.map((e) => e.field));
-  for (const f of ['title', 'pen_name', 'summary', 'body', 'tags', 'builds_on']) assert.ok(fields.has(f), f);
+  for (const f of ['title', 'pen_name', 'summary', 'body', 'tags', 'connections']) assert.ok(fields.has(f), f);
 });
 
 test('validation: body or https link required; only https links', () => {
@@ -86,11 +86,23 @@ test('validation: tags are normalised and HTML in tags is rejected', () => {
   assert.ok(validateArticle({ ...ok, tags: ['<script>'] }).errors.some((e) => e.field === 'tags'));
 });
 
-test('validation: flows need valid ids and no self-loops', () => {
-  assert.ok(validateArticle({ ...ok, builds_on: [{ id: '../../etc' }] }).errors.length);
-  assert.ok(validateArticle({ ...ok, feeds_into: [{ id: 'abcdefghij' }] }, { selfId: 'abcdefghij' }).errors.length);
-  const { value } = validateArticle({ ...ok, builds_on: [{ id: 'abcdefghij', note: ' how ' }, { id: 'abcdefghij' }] });
-  assert.deepEqual(value.builds_on, [{ id: 'abcdefghij', note: 'how' }]);
+test('validation: connections need a valid id, a known type, and no self-loops', () => {
+  assert.ok(validateArticle({ ...ok, connections: [{ id: '../../etc', kind: 'comment' }] }).errors.length);
+  assert.ok(validateArticle({ ...ok, connections: [{ id: 'abcdefghij', kind: 'praise' }] }).errors.length);
+  assert.ok(validateArticle({ ...ok, connections: [{ id: 'abcdefghij' }] }).errors.length, 'a type is required');
+  assert.ok(validateArticle({ ...ok, connections: [{ id: 'abcdefghij', kind: 'related' }] }, { selfId: 'abcdefghij' }).errors.length);
+  const { value } = validateArticle({
+    ...ok,
+    connections: [
+      { id: 'abcdefghij', kind: 'critique', note: ' how ' },
+      { id: 'abcdefghij', kind: 'related' },
+      { id: 'bcdefghijk', kind: 'related' },
+    ],
+  });
+  assert.deepEqual(value.connections, [
+    { id: 'abcdefghij', kind: 'critique', note: 'how' },
+    { id: 'bcdefghijk', kind: 'related', note: null },
+  ]);
 });
 
 test('validation: control and bidi-override characters are stripped', () => {
@@ -109,4 +121,39 @@ test('no column can hold an IP address, user agent or timestamp', () => {
   for (const word of ['ip', 'ip_address', 'user_agent', 'useragent', 'timestamp', 'datetime']) {
     assert.ok(!new RegExp(`\\b${word}\\b\\s+(text|integer|blob)`).test(sql), word);
   }
+});
+
+// --- shepherd accounts ---------------------------------------------------------------
+
+import { accountKey, openText, passCheckFor, sealText } from '../lib/crypto.js';
+import { checkPassphrase, checkUsername, nameId } from '../lib/accounts.js';
+import { cleanOutfit, DEFAULT_OUTFIT } from '../public/js/outfit.js';
+
+test('an account key is the same key a signed pen name always had', async () => {
+  // So anyone who signed pieces before accounts existed finds their shepherd under the same name.
+  assert.equal(await accountKey(SALT, nameId('  Wren  '), 'a long passphrase here'), await computeSigKey(SALT, 'Wren', 'a long passphrase here'));
+  assert.equal(await accountKey(SALT, nameId('WREN'), ' a long passphrase here '), await computeSigKey(SALT, 'wren', 'a long passphrase here'));
+  assert.notEqual(await passCheckFor(SECRET, 'a'.repeat(64)), await passCheckFor(`${SECRET}2`, 'a'.repeat(64)));
+});
+
+test('passphrases are stored encrypted, and only the signing secret opens them', async () => {
+  const sealed = await sealText(SECRET, 'correct horse battery staple');
+  assert.ok(sealed.startsWith('v1.') && !sealed.includes('horse'));
+  assert.notEqual(sealed, await sealText(SECRET, 'correct horse battery staple'), 'a fresh IV each time');
+  assert.equal(await openText(SECRET, sealed), 'correct horse battery staple');
+  assert.equal(await openText('another secret', sealed), null);
+  assert.equal(await openText(SECRET, 'v1.garbage.data'), null);
+});
+
+test('usernames: 2 to 40 characters, not reserved; passphrases at least 8 characters', () => {
+  assert.equal(checkUsername('  Ewe   Tester ').value, 'Ewe Tester');
+  assert.equal(checkUsername('Ewe Tester').id, 'ewe tester');
+  for (const bad of ['x', 'Anonymous', 'admin', '---', 'y'.repeat(41)]) assert.throws(() => checkUsername(bad), undefined, bad);
+  assert.throws(() => checkPassphrase('short'));
+  assert.equal(checkPassphrase('  long enough  '), 'long enough');
+});
+
+test('outfits: anything unknown falls back to the default', () => {
+  assert.deepEqual(cleanOutfit(null), DEFAULT_OUTFIT);
+  assert.deepEqual(cleanOutfit({ hat: 'cap', tunic: 'loch', cloak: '<script>', hatColour: 'peat' }), { hat: 'cap', hatColour: 'peat', tunic: 'loch', cloak: DEFAULT_OUTFIT.cloak });
 });

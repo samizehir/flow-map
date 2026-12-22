@@ -3,7 +3,7 @@
 // colours come from CSS variables (--pl-*), so the night palette needs no redraw.
 
 import { s, clear } from './dom.js';
-import { hash32 } from './graph.js';
+import { degree, hash32 } from './graph.js';
 import { bridges, closedPath, herd, openPath, plateauRadii, plateauShape, riverOutline, routeRivers, scatterMountains, trailPoints, villageLayout, villageRadius } from './terrain.js';
 
 const f = (n) => Math.round(n * 10) / 10;
@@ -42,7 +42,7 @@ export function animalGlyph(a) {
   // The reader's own animals wear a yellow collar, so they stand out from the grazing herds.
   const collar = a.collar ? s('circle', { class: 'collar', cx: a.kind === 'cow' ? 2.5 : a.kind === 'goat' ? 2.3 : 2, cy: a.kind === 'cow' ? -0.5 : -0.6, r: 0.75 }) : null;
   const g = s('g', { class: `animal ${a.kind}`, transform: `translate(${f(a.x)},${f(a.y)}) scale(${a.flip ? -1.3 : 1.3},1.3)` }, parts, collar);
-  g.querySelector('.head').style.animationDelay = `${-a.delay.toFixed(2)}s`;
+  g.querySelector('.head').style.animationDelay = `${-(a.delay || 0).toFixed(2)}s`;
   return g;
 }
 
@@ -140,7 +140,7 @@ export function createPlateauLayer({ layers }) {
   /** Plateau sizes and outlines, from the drawn positions. Rebuilds each plateau's drawing. */
   function shapePlateaus(nodes, index) {
     clear(groundLayer);
-    const radii = plateauRadii(nodes.map((n) => ({ id: n.id, x: n.px, y: n.py, degree: index.parents.get(n.id).length + index.children.get(n.id).length })));
+    const radii = plateauRadii(nodes.map((n) => ({ id: n.id, x: n.px, y: n.py, degree: degree(index, n.id) })));
     for (const n of nodes) {
       n.R = radii.get(n.id);
       n.shape = plateauShape(n.id, n.R);
@@ -185,9 +185,13 @@ export function createPlateauLayer({ layers }) {
       const pts = trailPoints(plateau(e.source), plateau(e.target));
       e.trailPoints = pts;
       const d = openPath(pts);
-      const travellers = s('path', { class: 'trail-travellers', d });
-      travellers.style.animationDelay = `${-((hash32(e.key) % 1000) / 1000) * 4}s`;
-      e.trailEl = s('g', { class: 'trail', dataset: { key: e.key } }, s('path', { class: 'trail-line', d }), travellers);
+      // Walkers carry ideas along critiques, comments and building on; a path between related ideas is quiet.
+      let travellers = null;
+      if (e.directed) {
+        travellers = s('path', { class: 'trail-travellers', d });
+        travellers.style.animationDelay = `${-((hash32(e.key) % 1000) / 1000) * 4}s`;
+      }
+      e.trailEl = s('g', { class: ['trail', `kind-${e.kind}`], dataset: { key: e.key } }, s('path', { class: 'trail-line', d }), travellers);
       trailLayer.append(e.trailEl);
     }
   }

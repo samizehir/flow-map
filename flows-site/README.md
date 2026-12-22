@@ -2,16 +2,18 @@
 
 A free, publicly hosted writing site where the home page **is** a network map.
 Every article is a circle; every arrow is an idea carried from one piece into
-the next (*A → B* means B builds on A). Select a piece to read it: everything
-upstream lights up blue, everything downstream orange, and the rest fades.
+the next (*A → B* means B critiques, comments on or builds on A; a plain line
+joins related ideas). Select a piece to read it: everything upstream lights up
+blue, everything downstream orange, related ideas green, and the rest fades.
 
-- **Anyone can submit**, on the site, with no account or email. Pieces wait for your approval.
-- **Pseudonymous.** A pen name per piece, plus an optional passphrase that produces a mark (`◆K3F9QX2A`) proving later pieces come from the same author.
-- **Authors can edit or withdraw** their own pieces with that passphrase. Edits are approved before they go live.
+- **Anyone can submit**, on the site, with no email. Pieces wait for your approval.
+- **Pseudonymous.** A pen name per piece, or a **shepherd**: a username plus passphrase that signs pieces with a mark (`◆K3F9QX2A`) proving they come from the same author.
+- **Authors can edit or withdraw** their own pieces with that passphrase, or while logged in as their shepherd. Edits are approved before they go live. Passphrases are stored encrypted and you, the admin, can read them (to help people who lose theirs); the About page says so.
+- **Four kinds of connection.** A piece can be a *critique* of another, a *comment* on it, *build on* it (all three drawn with an arrow from the earlier piece), or share *related ideas* (a line, no arrow). Critiques sit closest to their piece on the map, related ideas furthest away.
 - **Full text, a link out, or both.** A piece can live here, or be a summary pointing to Substack or a blog.
 - **Two ways to see the same map.** The **Plateau** layer (what newcomers see) draws it as a landscape: every piece a green plateau with grazing animals, every flow a footpath along the valleys, every reference a village, rivers down the long valleys and mountains filling the gaps. The **Network** layer draws the same pieces and flows as circles and arrows. A switch in the corner flips between them; each visitor's choice is remembered in their browser.
-- **You are the shepherd.** On the plateau map each reader is a shepherd who walks the footpaths towards the piece they are reading, as far as they have scrolled through it. Every piece read to the end adds a sheep, cow or goat to their herd. The herd is kept in the browser and, if the reader links it with a passphrase, follows them to other devices.
-- **Reading beside the map.** A piece opens across two thirds of the screen; the third left over keeps the map, following the shepherd. Where the piece's ideas came from and where they went next appear as pop-ups on the map, each pointing the way.
+- **You are the shepherd.** On the plateau map each reader is a shepherd who walks the footpaths towards the piece they are reading, as far as they have scrolled through it; the same shepherd walks down the article's scroll rail towards a "+1" at the bottom. Every piece read to the end adds a sheep, cow or goat to their herd, and the counter on the map lights up with "+1". The shepherd panel (top right) shows the herd and dresses the shepherd (hat and colours). The herd is kept in the browser; readers who create a shepherd (username + passphrase) can log in on any device and bring their herd and outfit with them.
+- **Reading beside the map.** A piece opens across two thirds of the screen; the third left over keeps the map, following the shepherd. After the piece and its references, **Read on** lists the pieces connected to it, both ways, in order: critiques, comments, building on, related ideas.
 - **References as a quiet sub-layer.** The sources a piece cites (web pages, PDFs, DOIs) appear as small marks beside it, with dotted ties. Hover one to see it and open it; `[1]`-style citations in the text link straight to them. A source cited by several pieces is one shared mark between them.
 - **The map arranges itself.** Linked pieces, and pieces that share neighbours and tags, drift together. The layout is the same on every visit and only changes when content does.
 - **Private by design.** No IP addresses, user agents, cookies, analytics or third-party fonts. It works in Tor Browser.
@@ -88,7 +90,7 @@ These must be long and random. A password manager's generator is ideal (aim for 
    |---|---|
    | `ADMIN_KEY` | A long random password. This is your key to `/admin` and to publishing instantly. |
    | `TURNSTILE_SECRET` | The Turnstile **Secret Key** from step 3. |
-   | `SIGNING_SECRET` | Another long random string. **Set it once and never change it**: every author's mark and their ability to edit depends on it. |
+   | `SIGNING_SECRET` | Another long random string. **Set it once and never change it**: every author's mark, their ability to edit, every shepherd login and the stored passphrases depend on it. |
 
 3. Secrets only apply to new deployments, so open **Deployments**, find the latest one and choose **Retry deployment** (or push any commit).
 
@@ -117,14 +119,15 @@ go live at once and the map flies to them.
 | Who | Where | What |
 |---|---|---|
 | Readers | `/` | Pan (drag), zoom (wheel, pinch, + / −), fit to screen, search (press `/`), filter by tag or author, click a plateau (or circle) to read. The piece opens on the right two thirds of the screen (a sheet from the bottom on phones). |
-| Readers | pop-ups on the map | The pieces this one builds on (blue edge) and the pieces that build on it (orange edge), each with its "how" note and an arrow pointing to it; click one to read it. A line below counts the pieces further up- and downstream and notes loops. |
-| Readers | **Herd** button (top bar) | How many animals the reader has. The panel links the herd with a passphrase (12+ characters) so it follows them to other devices, unlinks this device, deletes the copy on the site, or starts a new herd. |
+| Readers | **Read on** (end of a piece) | The pieces connected to this one, grouped Critique, Comment, Builds on, Related ideas. In each group, pieces responding to this one come before the ones it responds to; each says which way (↳ / ↰), who wrote it and the "how" note. Click one to read it. |
+| Readers | scroll rail (right of a piece) | The reader's shepherd walks down it as they scroll; drag it or click it to jump. The "+1" and animal at the bottom light up on reaching the end, as the map's counter shows "+1". |
+| Readers | **shepherd panel** (top right of the map) | The herd count. Opens to create a shepherd (username + passphrase, 8+ characters) or log in on another device, choose the hat (straw, felt, flat cap, woolly, none) and the hat, tunic and cloak colours, log out, delete the shepherd, or start a new herd. |
 | Readers | `/a/<id>` | A link to one piece; the map opens with it selected. **Copy link** in the reader gives you this. |
-| Writers | `/submit` | Title, pen name, optional passphrase, summary, tags, "builds on" / "feeds into" links with optional "how" notes, references (title + https:// address or DOI + optional note), Markdown body with preview, or a link to where the piece lives. |
+| Writers | `/submit` | Title, pen name, optional passphrase (or "Signing as …" when logged in), summary, tags, **Connections** ("Add +": a type of connection and a piece found with the map's search, plus an optional "how" note), references (title + https:// address or DOI + optional note), Markdown body with preview, or a link to where the piece lives. |
 | Readers | Plateau / Network switch | Bottom right (▲ / ○ on phones). Both layers share positions, search, filters, selection and links. |
 | Readers | reference marks | Hover a small square on the map to see the source and who cites it; click to open it in a new tab (on a phone, tap for the card). In a piece, `[1]` links open the reference, and the numbered list at the end has them all. **Filter → Layers** hides the marks. |
-| Authors | reader → **Edit or withdraw** | Re-enter the pen name's passphrase to propose an edit (goes to the admin) or withdraw the piece (immediate). |
-| You | `/admin` | Approve / reject / edit / delete submissions, apply or discard proposed edits (with a line-by-line diff), unpublish or delete published pieces, remove or reload samples. |
+| Authors | reader → **Edit or withdraw** | Logged in as the shepherd who signed the piece, nothing to enter; otherwise the pen name's passphrase. Proposes an edit (goes to the admin) or withdraws the piece (immediate). |
+| You | `/admin` | Approve / reject / edit / delete submissions, apply or discard proposed edits (with a line-by-line diff), unpublish or delete published pieces, remove or reload samples. **Shepherds** lists every account with its pieces and herd, shows a passphrase on request, and deletes accounts. |
 | Everyone | `/about` | Plain statement of what is and isn't collected. |
 
 ---
@@ -143,16 +146,19 @@ flows-site/
 │   │   ├── terrain.js      the plateau layer's landscape as geometry: plateaus, paths, rivers, mountains (unit-tested)
 │   │   ├── plateau.js      drawing the landscape: plateaus, animals, villages, bridges, rivers, mountains
 │   │   ├── layout.js       force simulation (d3-force) and its parameters
-│   │   ├── graph.js        pure graph logic: lineage, similarity, search (unit-tested)
-│   │   ├── reader.js       reading panel
-│   │   ├── popups.js       prior / onward flows as pop-ups on the map
-│   │   ├── shepherd.js     the reader's shepherd: route along the footpaths, walking with scroll, the herd following (unit-tested)
-│   │   ├── herd.js         the herd: kept in the browser, optionally linked to the site by passphrase
+│   │   ├── graph.js        pure graph logic: lineage, related ideas, Read on order, similarity, search (unit-tested)
+│   │   ├── connections.js  the four kinds of connection, their labels and order (shared with the server)
+│   │   ├── reader.js       reading panel and its Read on list
+│   │   ├── rail.js         the scroll rail beside a piece: the shepherd and the "+1"
+│   │   ├── shepherd.js     the reader's shepherd: route along the footpaths, walking with scroll, the herd following, the outfit (unit-tested)
+│   │   ├── outfit.js       hats and colours a shepherd can wear (shared with the server)
+│   │   ├── herd.js         the herd in the browser, and logging in to a shepherd account
+│   │   ├── shepherd-panel.js the panel at the top right: herd count, log in, outfit
 │   │   ├── form.js         submit / author-edit / admin-edit form
 │   │   ├── admin.js        /admin
 │   │   ├── api.js          the only module that talks to the backend
 │   │   ├── markdown.js     marked + DOMPurify, locked down
-│   │   ├── tripcode.js     passphrase → signature key, in the browser
+│   │   ├── tripcode.js     pen name + passphrase → signature key, in the browser
 │   │   └── turnstile.js    loads Turnstile only when a form opens
 │   ├── vendor/             pinned copies of d3-force, marked, DOMPurify (see VERSIONS.txt)
 │   ├── fonts/              Source Serif 4 and IBM Plex Mono, self-hosted
@@ -175,17 +181,34 @@ flows-site/
 | `PATCH /api/articles/:id` | author (passphrase) + Turnstile | Proposes an edit; waits for approval. |
 | `DELETE /api/articles/:id` | author (passphrase) + Turnstile | Withdraws the piece. |
 | `POST /api/sign` | public | Previews the mark for a signature key (rate-limited). |
-| `POST /api/herd` | public | A linked herd: send `{ key, read, at }`, get back everything read on any linked device. 120/hour per connection. |
-| `DELETE /api/herd` | public | Deletes a linked herd (`{ key }`). |
+| `POST /api/account/register` | public | Creates a shepherd: `{ username, passphrase, read?, at?, outfit? }`. 10/hour per connection. |
+| `POST /api/account/login` | public | `{ username, passphrase, read?, at? }` → the shepherd, its herd (merged with what this device has read), outfit and a `key` for later calls. 30/hour. |
+| `POST /api/account/sync` | shepherd (`username` + `key`) | Merges `read`, replaces `at` and `outfit`; returns the herd. 240/hour. |
+| `DELETE /api/account` | shepherd (`username` + `key`) | Deletes the shepherd; their pieces stay up, unlinked. |
+| `GET /api/admin/accounts`, `DELETE /api/admin/accounts/:name` | admin | Every shepherd with their passphrase, pieces and herd size; delete one. |
 | `GET /api/admin/status`, `/pending`, `/articles?status=` | admin | Setup checks, moderation queue, lists. |
-| `GET` / `PATCH` / `DELETE /api/admin/:id` | admin | Read, edit (title, pen name, body, summary, link, tags, flows), delete. |
+| `GET` / `PATCH` / `DELETE /api/admin/:id` | admin | Read (with the signing shepherd and their passphrase), edit (title, pen name, body, summary, link, tags, connections), delete. |
 | `POST /api/admin/:id/publish`, `/reject` | admin | Moderation. |
 | `POST /api/admin/:id/revision/approve`, `/discard` | admin | Apply or drop an author's proposed edit. |
 | `POST` / `DELETE /api/admin/samples` | admin | Load / remove sample articles. |
 
 Every field has a server-side length limit (title 160, pen name 40, summary 300,
-body 100 KB, note 200, ≤ 8 tags, ≤ 20 links, ≤ 30 references with titles ≤ 200),
-links must point at published articles, self-loops are refused, and cycles are allowed.
+body 100 KB, note 200, ≤ 8 tags, ≤ 20 connections, ≤ 30 references with titles ≤ 200),
+connections must point at published articles and have a known type
+(`critique`, `comment`, `builds_on`, `related`), self-loops are refused, and cycles are allowed.
+
+### Connections
+
+Every connection is stored as a row in `flows` with a `kind`, running from the
+other piece (`source_id`) to the new one (`target_id`), declared by the new one.
+Critique, comment and builds on are directed: an arrow from the earlier piece,
+travellers on the footpath, and part of the blue/orange lineage. Related ideas
+are not: a plain line (a quiet footpath on the plateau map), green when
+selected, counted once per pair, and left out of the lineage. In the layout each
+kind has its own spring length (critique 62, comment 84, builds on 110,
+related 140), so critiques hug the piece they critique and related ideas sit
+furthest out. Links declared before connections existed count as builds on;
+old "feeds into" links stay on the map but can no longer be made.
 
 ### References
 
@@ -278,36 +301,58 @@ counts once. The herd trails behind the shepherd and gathers round when they
 stop; past 24 animals the rest are shown as a count. In the network view
 there is no shepherd, but reading still earns animals.
 
-The herd lives in the browser (`localStorage`: the ids read to the end and
-where the shepherd stands). **Linking** it is optional: the browser computes
-`SHA-256(SITE_SALT + "herd:" + passphrase)` and sends only that; the server
-files the herd under `HMAC(SIGNING_SECRET, "herd|" + key)`, merging whatever
-each device has read. The same passphrase on another device brings the herd
-over. The herd key differs from the signature key, so using one passphrase for
-both does not tie a reader's herd to their pieces.
+Beside the article, the browser's scrollbar is replaced by a **rail**: the
+reader's shepherd (in their outfit) walks down it as they scroll, and the
+piece's animal waits at the bottom under "+1". Reaching it lights it up and, at
+the same moment, the counter in the shepherd panel on the map shows "+1 sheep"
+(or cow or goat) rising from it.
+
+The herd lives in the browser (`localStorage`: the ids read to the end, where
+the shepherd stands and the outfit). A **shepherd account** is optional: a
+unique username and a passphrase (8+ characters), made in the shepherd panel
+or by signing a piece. Logging in on another device merges what each device
+has read and brings the outfit over; after that the browser keeps the account
+key (`SHA-256(SITE_SALT + lower(username) + ":" + passphrase)`), not the
+passphrase. Logging out clears the herd from that browser. The account key is
+the same key a signed pen name always used, so anyone who signed pieces before
+accounts existed gets a shepherd under that name the next time they sign.
 
 ### Signatures
 
-In the browser: `sig_key = SHA-256(SITE_SALT + lower(pen name) + ":" + passphrase)`.
-Only `sig_key` is sent, never the passphrase. The server derives the public mark
-as the first 8 Crockford-base32 characters of `HMAC-SHA256(SIGNING_SECRET, sig_key)`,
-and stores a per-article `HMAC(SIGNING_SECRET, "edit|" + id + "|" + sig_key)` that
-lets the same pen name + passphrase edit or withdraw the piece.
+`sig_key = SHA-256(SITE_SALT + lower(pen name) + ":" + passphrase)`. The server
+derives the public mark as the first 8 Crockford-base32 characters of
+`HMAC-SHA256(SIGNING_SECRET, sig_key)`, and stores a per-article
+`HMAC(SIGNING_SECRET, "edit|" + id + "|" + sig_key)` that lets the same pen
+name + passphrase edit or withdraw the piece.
+
+A pen name used with a passphrase is a **shepherd's username**. The first
+signed piece under a new name creates the shepherd; after that only its
+passphrase (or a logged-in browser's key) can sign as it, and nobody can use
+the name unsigned. New pieces send the passphrase itself (so the account can
+be created and the passphrase kept for the admin); a logged-in browser sends
+only the key. The `accounts` table holds the username, a check value
+`HMAC(SIGNING_SECRET, "acct|" + key)`, the mark, the herd, the outfit and the
+passphrase **encrypted** with AES-GCM under a key derived from
+`SIGNING_SECRET`. `/admin` decrypts it on request, so the site owner can tell a
+writer their passphrase; the About page says this plainly.
 
 **Why a server secret (a change from the brief).** If the mark were computed in
 the browser only, the server would have to trust whatever mark it was sent, so
 anyone could copy someone else's mark onto their own piece. A public 40-bit mark
 could also be brute-forced offline to recover short passphrases. Keying it with a
-secret that never leaves Cloudflare fixes both. The passphrase still never leaves
-the browser, and the same name + passphrase always gives the same mark.
+secret that never leaves Cloudflare fixes both. The same name + passphrase
+always gives the same mark.
 
 ### Privacy and security
 
 - D1 stores no IP address, user agent or time of day (dates are `YYYY-MM-DD`).
   Rate limiting uses a daily-rotating hash of the IP, held only in memory or KV for an hour.
-- A linked herd (the `herds` table) holds only the ids of pieces read to the end,
-  where the shepherd stands, and the date of the last change, under a keyed hash
-  of the reader's passphrase. Unlinked herds never leave the browser.
+- A shepherd account (the `accounts` table) holds the username, the ids of pieces
+  read to the end, where the shepherd stands, the outfit, the encrypted passphrase
+  and the dates it was made and last changed. Without an account the herd never
+  leaves the browser. Deleting a shepherd removes all of it; their pieces stay up.
+- Passphrases are readable by the admin. People are told so, on the About page and
+  next to every passphrase field ("note it down"), and are asked not to reuse one.
 - No cookies, analytics or third-party requests on reading pages; fonts and
   libraries are self-hosted. Turnstile loads only when a submit form opens.
 - Everything from the API reaches the page through `textContent`, SVG labels included.
@@ -366,12 +411,12 @@ backend and keep the rest of the front end as it is.
 - **Edits are moderated.** An author's edit to a published piece is stored as a
   pending revision; the published version stays up until you apply it. Otherwise
   an approved piece could be swapped for spam afterwards.
-- **Flows belong to the piece that declared them** (`flows.declared_by`). When an
-  author edits their "builds on" / "feeds into" lists, links that other authors
-  declared to their piece are left alone.
+- **Connections belong to the piece that declared them** (`flows.declared_by`). When an
+  author edits their connections, links that other authors declared to their
+  piece are left alone.
 - **Additions to the brief's schema:** `external_url`, `edit_hash`, `sample`,
-  `updated_at`, `flows.declared_by`, and `revisions`, `meta`, `sources` and
-  `citations` tables. Schema changes to existing tables are applied automatically
+  `updated_at`, `account`, `flows.declared_by`, `flows.kind`, and `revisions`,
+  `meta`, `sources`, `citations` and `accounts` tables. Schema changes to existing tables are applied automatically
   (see `MIGRATIONS` in `lib/schema.js`).
 - **Turnstile and CSP:** the CSP allows `https://challenges.cloudflare.com` for
   scripts and frames. The widget couldn't be loaded from the development sandbox,

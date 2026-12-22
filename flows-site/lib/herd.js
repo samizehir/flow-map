@@ -1,4 +1,4 @@
-// A reader's herd, as kept on the site when they link it (see functions/api/herd.js).
+// A shepherd's herd as the site keeps it for an account (see lib/accounts.js).
 import { ID_RE } from './http.js';
 
 export const MAX_READ = 5000;

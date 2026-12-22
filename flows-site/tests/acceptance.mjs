@@ -38,9 +38,11 @@ const adminPost = (path, body, method = 'POST') =>
   json(path, { method, headers: { 'content-type': 'application/json', 'x-admin-key': ADMIN }, body: body ? JSON.stringify(body) : undefined });
 
 // Expected lineage for "The map is a claim" (sample0003), computed independently of the app.
+// Related ideas have no direction, so they are not part of anyone's lineage.
 function bfs(start, dir, flows = SAMPLE_FLOWS) {
   const next = new Map();
-  for (const [s, t] of flows) {
+  for (const [s, t, , kind] of flows) {
+    if (kind === 'related') continue;
     const [a, b] = dir === 'up' ? [t, s] : [s, t];
     if (!next.has(a)) next.set(a, []);
     next.get(a).push(b);
@@ -120,48 +122,65 @@ try {
   // ---------------------------------------------------------------- 2. lineage with a cycle
   await map.locator('.node[data-id="sample0003"] .node-dot').click();
   await map.waitForSelector('.reader-title');
-  await map.waitForSelector('.flow-pop');
-  // Prior and onward flows are pop-ups on the map now, not lists in the article.
-  const directPrior = await map.locator('.flow-pop-up .fp-title').allTextContents();
-  const directOnward = await map.locator('.flow-pop-down .fp-title').allTextContents();
-  check('Prior flows: direct parents as pop-ups on the map, with their notes', JSON.stringify(directPrior) === JSON.stringify(['Follow the actors']) && (await map.locator('.flow-pop-up .fp-note').first().textContent()).includes('traced network'), directPrior.join(' | '));
-  check('Onward flows: direct children as pop-ups on the map', JSON.stringify([...directOnward].sort()) === JSON.stringify(['A small grammar of arrows', 'Notes that talk to each other']), directOnward.join(' | '));
-  check('The flows are no longer listed in the article', (await map.locator('#drawer-body .flows, #drawer-body .lineage').count()) === 0);
+  await map.waitForSelector('.read-on');
+  // Connected pieces are listed after the references, critiques first, then comments, building on, related ideas.
+  const readOn = await map.evaluate(() =>
+    [...document.querySelectorAll('.read-on li')].map((li) => ({
+      kind: li.closest('.read-on-group').className.match(/kind-(\w+)/)[1],
+      title: li.querySelector('.read-on-title').textContent,
+      direction: li.dataset.direction,
+      how: li.querySelector('.read-on-how').textContent,
+    })),
+  );
+  check(
+    'Read on: the connected pieces, both ways, ordered by kind',
+    JSON.stringify(readOn.map((r) => [r.kind, r.title, r.direction])) ===
+      JSON.stringify([
+        ['comment', 'A small grammar of arrows', 'response'],
+        ['builds_on', 'Notes that talk to each other', 'response'],
+        ['builds_on', 'Follow the actors', 'responds'],
+      ]),
+    readOn.map((r) => `${r.kind}:${r.title}:${r.direction}`).join(' | '),
+  );
+  check('Read on says which way each connection runs', readOn[0].how.includes('comments on this piece') && readOn[2].how.includes('this piece builds on it'));
+  check('Read on comes after the references', await map.evaluate(() => {
+    const refs = document.querySelector('#drawer-body .references');
+    const more = document.querySelector('#drawer-body .read-on');
+    return !refs || Boolean(refs.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }));
+  check('No flow pop-ups on the map any more', (await map.locator('.flow-pop, .flow-popups').count()) === 0);
   const upIds = await map.evaluate(() => [...document.querySelectorAll('.node.is-up')].map((n) => n.dataset.id).sort());
   const downIds = await map.evaluate(() => [...document.querySelectorAll('.node.is-down')].map((n) => n.dataset.id).sort());
   check('Map: ancestors highlighted (transitive, through the cycle)', JSON.stringify(upIds) === JSON.stringify(bfs('sample0003', 'up')), upIds.join(','));
   check('Map: descendants highlighted (transitive, through the cycle)', JSON.stringify(downIds) === JSON.stringify(bfs('sample0003', 'down')), downIds.join(','));
-  const summaryText = await map.locator('.flow-pop-summary').textContent();
-  const furtherUp = bfs('sample0003', 'up').length - 1;
-  const furtherDown = bfs('sample0003', 'down').length - 2;
-  check('The pop-ups count the further lineage up- and downstream', summaryText.includes(`+${furtherUp} further upstream`) && summaryText.includes(`+${furtherDown} further downstream`), summaryText);
-  check('Loop is detected and noted', summaryText.includes('loop'));
-  // Each pop-up's arrow points (roughly) at the piece it names, once the camera has settled.
-  check('Pop-ups appear in place, never in a corner first', await map.evaluate(() => [...document.querySelectorAll('.flow-pop')].every((p) => { const r = p.getBoundingClientRect(); return getComputedStyle(p).visibility === 'hidden' || r.left > 2 || r.top > 2; })));
-  await map.waitForTimeout(1200);
-  const aim = await map.evaluate(() =>
-    [...document.querySelectorAll('.flow-pop')].map((pop) => {
-      const node = document.querySelector(`.node[data-id="${pop.dataset.id}"] .node-dot`).getBoundingClientRect();
-      const box = pop.getBoundingClientRect();
-      const want = Math.atan2(node.y + node.height / 2 - (box.y + box.height / 2), node.x + node.width / 2 - (box.x + box.width / 2));
-      const m = new DOMMatrix(getComputedStyle(pop.querySelector('.fp-arrow')).transform);
-      const got = Math.atan2(m.b, m.a);
-      return Math.abs(Math.atan2(Math.sin(want - got), Math.cos(want - got)));
-    }),
-  );
-  check('Each pop-up points towards its piece', aim.length === 3 && aim.every((d) => d < 0.2), aim.map((d) => d.toFixed(2)).join(','));
-  const popupsClear = await map.evaluate(() => {
-    const boxes = [...document.querySelectorAll('.flow-pop')].map((p) => p.getBoundingClientRect());
-    const drawer = document.querySelector('#drawer').getBoundingClientRect();
-    return boxes.every((a, i) => a.right <= drawer.left && boxes.every((b, j) => i === j || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top));
-  });
-  check('Pop-ups stay on the map, clear of each other and of the article', popupsClear);
+  // Related ideas: a plain tie with no arrowhead, kept out of the lineage.
+  const rel = await map.evaluate(() => ({
+    ties: document.querySelectorAll('.edge.kind-related').length,
+    heads: document.querySelectorAll('.edge.kind-related .edge-head, .edge.kind-related .edge-flow').length,
+    arrows: document.querySelectorAll('.edge.kind-critique .edge-head, .edge.kind-comment .edge-head, .edge.kind-builds_on .edge-head').length,
+  }));
+  check('Related ideas are joined without an arrow; the other kinds have one', rel.ties === 1 && rel.heads === 0 && rel.arrows === SAMPLE_FLOWS.length - 1, JSON.stringify(rel));
   const split = await map.evaluate(() => document.querySelector('#drawer').getBoundingClientRect().width / innerWidth);
   check('An open piece takes two thirds of the width; the map keeps a third', Math.abs(split - 2 / 3) < 0.01, split.toFixed(3));
   const faded = await map.locator('.node.is-faded').count();
   check('Unrelated articles fade', faded === 12 - 1 - new Set([...upIds, ...downIds]).size, `${faded} faded`);
   check('Article has its own URL', map.url().endsWith('/a/sample0003'));
   await map.screenshot({ path: join(SHOTS, '2-lineage.png') });
+  // Choosing a piece from the list opens it. (Taps just after opening a piece are ignored, so a tap
+  // on the map can't fall through into the panel: wait as long as a person would.)
+  await map.waitForTimeout(500);
+  await map.locator('.read-on-title', { hasText: 'A small grammar of arrows' }).click();
+  await map.waitForFunction(() => document.querySelector('.reader-title')?.textContent === 'A small grammar of arrows');
+  check('Choosing a piece under “Read on” opens it', map.url().endsWith('/a/sample0012'));
+  await map.fill('#search', 'Desire paths');
+  await map.press('#search', 'Enter');
+  await map.waitForFunction(() => document.querySelector('.reader-title')?.textContent === 'Desire paths');
+  const relatedLit = await map.evaluate(() => ({
+    node: [...document.querySelectorAll('.node.is-related')].map((n) => n.dataset.id),
+    tie: document.querySelectorAll('.edge.kind-related.is-related').length,
+  }));
+  check('Selecting a piece lights up its related ideas, apart from its lineage', JSON.stringify(relatedLit.node) === '["sample0007"]' && relatedLit.tie === 1, JSON.stringify(relatedLit));
+  await map.locator('#drawer-close').click();
 
   // Deep link opens the map with the article selected.
   const deep = await ctx.newPage();
@@ -180,19 +199,33 @@ try {
   watch(anon, 'submit');
   await anon.goto(BASE + '/submit');
   await anon.waitForSelector('.article-form');
+  check('No text beneath “Submit a piece” for the public', (await anon.locator('#drawer-body .lede').count()) === 0);
+  check(
+    'The passphrase hint asks people to note it down',
+    (await anon.locator('[data-field="passphrase"] .hint').first().textContent()) === 'Use the same passphrase each time in order to edit or withdraw your pieces later. Please note it down somewhere.',
+  );
+  check('“Builds on” and “Feeds into” are replaced by Connections', (await anon.locator('[data-field="builds_on"], [data-field="feeds_into"]').count()) === 0 && (await anon.locator('fieldset.connections legend').textContent()) === 'Connections');
   const PASS = 'a long acceptance passphrase one';
   await anon.fill('input[name=title]', 'Acceptance: walking the archive');
   await anon.fill('input[name=pen_name]', 'Tester');
   await anon.fill('input[name=passphrase]', PASS);
   await anon.fill('textarea[name=summary]', 'A test piece that builds on the street remembering.');
   await anon.fill('input[name=tags]', 'walking, memory');
-  await anon.locator('.picker').first().locator('input[type=search]').fill('street');
-  await anon.locator('.picker').first().locator('.picker-option').first().click();
-  await anon.locator('.picker').first().locator('.note-input').fill('The archive is the street itself.');
+  // Connections: "Add +", then a type and a piece found with the map's search.
+  await anon.locator('button.conn-add').click();
+  const connKinds = await anon.locator('.conn-row').first().locator('select.conn-kind option').allTextContents();
+  check('Types of connection, in order', JSON.stringify(connKinds.slice(1)) === JSON.stringify(['Critique', 'Comment', 'Builds on', 'Related ideas']), connKinds.join(', '));
+  await anon.locator('.conn-row').first().locator('select.conn-kind').selectOption('critique');
+  await anon.locator('.conn-row').first().locator('input.conn-search').fill('street');
+  await anon.locator('.conn-row').first().locator('.picker-option').first().click();
+  await anon.locator('.conn-row').first().locator('.note-input').fill('The archive is the street itself.');
+  // A second row left with a search but no piece chosen is caught before sending.
+  await anon.locator('button.conn-add').click();
+  await anon.locator('.conn-row').nth(1).locator('input.conn-search').fill('zzz no such piece');
   await anon.fill('textarea[name=body]', 'Walking as **reading**.');
-  await anon.locator('button.link-button', { hasText: 'Preview my mark' }).click();
-  await anon.waitForFunction(() => /◆[0-9A-Z]{8}/.test(document.querySelector('.mark-preview')?.textContent || ''));
-  const previewMark = (await anon.locator('.mark-preview').textContent()).trim();
+  await anon.locator('button[type=submit]').click();
+  check('A connection row without a piece is caught', (await anon.locator('[data-field="connections"] .field-error').textContent()).includes('Choose a piece'));
+  await anon.locator('.conn-row').nth(1).locator('.conn-remove').click();
   await anon.waitForSelector('.turnstile-box .hint, .turnstile-box iframe', { timeout: 15000 });
   await anon.screenshot({ path: join(SHOTS, '3-submit-form.png'), fullPage: false });
   await anon.locator('button[type=submit]').click();
@@ -201,7 +234,9 @@ try {
   const newId = (await anon.locator('.form-done code').textContent()).split('/a/')[1];
   check('Anonymous submission is received as pending', doneText.includes('It will appear on the map once approved'), newId);
   const sigShown = (await anon.locator('.form-done .mark').textContent()).trim();
-  check('Mark preview matches the mark the server assigned', sigShown === previewMark, `${previewMark} / ${sigShown}`);
+  check('Signing with a passphrase creates a shepherd under the pen name', doneText.includes('new shepherd') && doneText.includes('Tester'), doneText.slice(0, 160));
+  await anon.waitForFunction(() => document.querySelector('#shepherd-button .sp-name')?.textContent === 'Tester');
+  check('…and logs this browser in as that shepherd', true);
   check('Pending piece is not public yet', (await json(`/api/articles/${newId}`)).status === 404 && !(await json('/api/graph?fresh=1')).body.articles.some((a) => a.id === newId));
 
   const admin = await anonCtx.newPage();
@@ -231,7 +266,8 @@ try {
   }).length;
   check('Approved piece appears on the open map and the layout re-settles', moved > 0, `${moved} nodes moved`);
   const newEdge = await map.locator(`.edge`).count();
-  check('Its flow is drawn', newEdge === 14, `${newEdge} edges`);
+  check('Its connection is drawn', newEdge === 14, `${newEdge} edges`);
+  check('…as a critique, with an arrow from the piece it critiques', (await map.locator(`.edge.kind-critique .edge-head`).count()) === 2 && (await json('/api/graph?fresh=1')).body.flows.some((f) => f.source === 'sample0009' && f.target === newId && f.kind === 'critique'));
 
   // ---------------------------------------------------------------- 4. signatures
   const marks = await anon.evaluate(async (PASS) => {
@@ -241,27 +277,52 @@ try {
   }, PASS);
   check('Same pen name + passphrase gives the same mark', marks.same === sigShown.slice(1) && marks.caseVariant === marks.same, `◆${marks.same}`);
   check('A different passphrase gives a different mark', marks.other !== marks.same, `◆${marks.other}`);
+  const post = (path, body) => json(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const tester = await post('/api/account/login', { username: 'tester', passphrase: PASS });
+  check('The shepherd can log in by username and passphrase (any case)', tester.status === 200 && tester.body.username === 'Tester' && tester.body.signature === sigShown.slice(1), JSON.stringify(tester.body).slice(0, 120));
+  check('A wrong passphrase is refused', (await post('/api/account/login', { username: 'Tester', passphrase: `${PASS}!` })).status === 403);
+  check('Usernames are unique', (await post('/api/account/register', { username: 'TESTER', passphrase: 'another long passphrase' })).status === 409);
+  const borrowed = await adminPost('/api/articles', { title: 'Acceptance: borrowed name', pen_name: 'Tester', body: 'Not really Tester.' });
+  check('An unsigned piece can’t borrow a shepherd’s name', borrowed.status === 409, borrowed.body?.error);
+  const anonymous = await adminPost('/api/articles', { title: 'Acceptance: anonymous', body: 'Anyone.' });
+  check('Anonymous stays open to everyone', anonymous.status === 201);
+  await adminPost(`/api/admin/${anonymous.body.id}`, null, 'DELETE');
+  const shepherds = await json('/api/admin/accounts', { headers: { 'x-admin-key': ADMIN } });
+  check('The admin can read a shepherd’s passphrase', shepherds.body.accounts.find((a) => a.username === 'Tester')?.passphrase === PASS);
+  check('…and no one else can', (await json('/api/admin/accounts')).status === 401);
 
   // ---------------------------------------------------------------- 5. author edit (passphrase) + admin approval
+  const strangerCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const stranger = await strangerCtx.newPage();
+  watch(stranger, 'stranger');
+  await stranger.goto(`${BASE}/a/${newId}`);
+  await stranger.waitForSelector('.reader-title');
+  await stranger.locator('button', { hasText: 'Edit or withdraw' }).click();
+  await stranger.waitForSelector('.article-form');
+  await stranger.waitForSelector('.turnstile-box .hint, .turnstile-box iframe', { timeout: 15000 });
+  await stranger.fill('input[name=passphrase]', 'wrong passphrase entirely');
+  await stranger.fill('input[name=title]', 'Acceptance: hijacked');
+  await stranger.locator('button[type=submit]').click();
+  await stranger.waitForSelector('.form-errors:not([hidden])');
+  const wrongText = await stranger.locator('.form-errors').textContent();
+  check('Author edit with the wrong passphrase is refused', wrongText.includes('don’t match'), wrongText);
+  await strangerCtx.close();
+
+  // The author, logged in as their shepherd, needs no passphrase to edit.
   await anon.goto(`${BASE}/a/${newId}`);
   await anon.waitForSelector('.reader-title');
   await anon.locator('button', { hasText: 'Edit or withdraw' }).click();
   await anon.waitForSelector('.article-form');
   await anon.waitForSelector('.turnstile-box .hint, .turnstile-box iframe', { timeout: 15000 });
-  await anon.fill('input[name=passphrase]', 'wrong passphrase entirely');
+  check('Logged in as the shepherd who signed it, the author edits without a passphrase', (await anon.locator('input[name=passphrase]').count()) === 0 && (await anon.locator('.lede').textContent()).includes('logged in as Tester'));
+  check('The edit form shows the piece’s connections', (await anon.locator('.conn-row select.conn-kind').inputValue()) === 'critique' && (await anon.locator('.conn-row .conn-chosen .picked-title').textContent()) === 'The street remembers');
   await anon.fill('input[name=title]', 'Acceptance: walking the archive (revised)');
   await anon.locator('button', { hasText: '+ Add a reference' }).click();
   await anon.locator('.ref-rows li').last().locator('.ref-title-input').fill('An archive of streets');
   await anon.locator('.ref-rows li').last().locator('.ref-url-input').fill('https://example.org/streets-archive');
   await anon.locator('button[type=submit]').click();
-  await anon.waitForSelector('.form-errors:not([hidden])');
-  const wrongText = await anon.locator('.form-errors').textContent();
-  check('Author edit with the wrong passphrase is refused', wrongText.includes('don’t match'), wrongText);
-  await anon.waitForTimeout(300);
-  await anon.fill('input[name=passphrase]', PASS);
-  await anon.locator('button[type=submit]').click();
   await anon.waitForSelector('.form-done');
-  check('Author edit with the right passphrase waits for approval', (await anon.locator('.form-done').textContent()).includes('Edit received'));
+  check('Author edit waits for approval', (await anon.locator('.form-done').textContent()).includes('Edit received'));
   await admin.reload();
   await admin.waitForSelector('text=Proposed edits (1)');
   await admin.locator('.card', { hasText: 'Edit to' }).locator('button', { hasText: 'Apply edit' }).click();
@@ -282,15 +343,17 @@ try {
   await owner.fill('input[name=title]', 'Acceptance: the owner’s note');
   await owner.fill('input[name=pen_name]', 'Owner');
   await owner.fill('input[name=tags]', 'method');
-  await owner.locator('.picker').nth(1).locator('input[type=search]').fill('grammar');
-  await owner.locator('.picker').nth(1).locator('.picker-option').first().click();
+  await owner.locator('button.conn-add').click();
+  await owner.locator('.conn-row select.conn-kind').selectOption('related');
+  await owner.locator('.conn-row input.conn-search').fill('grammar');
+  await owner.locator('.conn-row .picker-option').first().click();
   await owner.fill('textarea[name=body]', 'Published at once.');
   await owner.locator('button[type=submit]', { hasText: 'Publish' }).click();
   await owner.waitForURL(/\/a\/[0-9a-z]{10}$/);
   await owner.waitForSelector('.reader-title');
   const ownerId = owner.url().split('/a/')[1];
   check('Admin-key submission is published immediately and the map flies to it', (await owner.locator('.reader-title').textContent()) === 'Acceptance: the owner’s note' && (await owner.locator(`.node[data-id="${ownerId}"].is-selected`).count()) === 1);
-  check('"Feeds into" creates a flow from the new piece', (await json('/api/graph?fresh=1')).body.flows.some((f) => f.source === ownerId && f.target === 'sample0012'));
+  check('“Related ideas” joins the two pieces, with no arrow', (await json('/api/graph?fresh=1')).body.flows.some((f) => f.source === 'sample0012' && f.target === ownerId && f.kind === 'related') && (await owner.locator('.edge.kind-related .edge-head').count()) === 0);
   await owner.waitForTimeout(1300); // let the map glide into place
   const inView = await owner.evaluate((id) => {
     const r = document.querySelector(`.node[data-id="${id}"] .node-dot`).getBoundingClientRect();
@@ -317,7 +380,7 @@ try {
       '![remote image](https://example.org/pixel.png)',
       '<div style="background:url(javascript:alert(1))" onclick="window.__xss=8">div</div>',
     ].join('\n\n'),
-    builds_on: [{ id: 'sample0001', note: '<img src=x onerror="window.__xss=9">' }],
+    connections: [{ id: 'sample0001', kind: 'comment', note: '<img src=x onerror="window.__xss=9">' }],
   };
   const created = await adminPost('/api/articles', evil);
   const evilId = created.body?.id;
@@ -325,7 +388,7 @@ try {
   const xp = await ctx.newPage();
   watch(xp, 'xss');
   await xp.goto(`${BASE}/a/${evilId}`);
-  await xp.waitForSelector('.prose h1, .prose p:not(.summary)');
+  await xp.waitForSelector('.read-on');
   await xp.waitForTimeout(400);
   await xp.locator(`.node[data-id="${evilId}"] .node-dot`).hover();
   await xp.fill('#search', 'evil');
@@ -334,12 +397,12 @@ try {
     flag: window.__xss,
     title: document.querySelector('.reader-title').textContent,
     pen: document.querySelector('.byline .pen').textContent,
-    dangerous: document.querySelectorAll('#drawer-body img, #drawer-body script, #drawer-body iframe, #drawer-body svg, #drawer [onerror], #drawer [onclick], #drawer-body [style], .tooltip img, .search-results img, .map img, .map script, .flow-popups img, .flow-popups script').length,
+    dangerous: document.querySelectorAll('#drawer-body img, #drawer-body script, #drawer-body iframe, #drawer-body svg, #drawer [onerror], #drawer [onclick], #drawer-body [style], .tooltip img, .search-results img, .map img, .map script, .read-on img').length,
     hrefs: [...document.querySelectorAll('.prose a[href]')].map((a) => [a.getAttribute('href'), a.getAttribute('rel')]),
-    note: document.querySelector('.flow-pop-up .fp-note')?.textContent,
+    note: document.querySelector('.read-on .note')?.textContent,
     label: document.querySelector(`.node[data-id] .node-label`) && [...document.querySelectorAll('.node-label')].some((l) => l.textContent.startsWith('<img')),
   }));
-  check('XSS in title, pen name, summary, body, notes renders as inert text', xss.flag === undefined && xss.dangerous === 0 && xss.title === evil.title && xss.pen === evil.pen_name && xss.note === evil.builds_on[0].note && xss.label, `flag=${xss.flag} dangerous=${xss.dangerous}`);
+  check('XSS in title, pen name, summary, body, notes renders as inert text', xss.flag === undefined && xss.dangerous === 0 && xss.title === evil.title && xss.pen === evil.pen_name && xss.note === evil.connections[0].note && xss.label, `flag=${xss.flag} dangerous=${xss.dangerous}`);
   check('Only https links survive, with rel="noopener nofollow ugc"', JSON.stringify(xss.hrefs) === JSON.stringify([['https://example.org/ok', 'noopener nofollow ugc']]), JSON.stringify(xss.hrefs));
   await xp.screenshot({ path: join(SHOTS, '6-xss.png') });
   await admin.reload();
@@ -350,7 +413,7 @@ try {
   // ---------------------------------------------------------------- 8. withdraw with passphrase
   const W_PASS = 'withdrawal passphrase that is long';
   const sigKey = await anon.evaluate(async (p) => (await import('/js/tripcode.js')).computeSigKey('thought-flows:v1', 'Leaver', p), W_PASS);
-  const signed = await adminPost('/api/articles', { title: 'Acceptance: to be withdrawn', pen_name: 'Leaver', sig_key: sigKey, body: 'Bye.' });
+  const signed = await adminPost('/api/articles', { title: 'Acceptance: to be withdrawn', pen_name: 'Leaver', passphrase: W_PASS, body: 'Bye.' });
   const del = await json(`/api/articles/${signed.body.id}`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sig_key: sigKey, turnstile_token: 'XXXX.DUMMY.TOKEN.XXXX' }) });
   check('Author can withdraw a piece with their passphrase', del.status === 200 && (await json(`/api/articles/${signed.body.id}`)).status === 404);
 
@@ -365,7 +428,7 @@ try {
     overflow: document.documentElement.scrollWidth > window.innerWidth || document.body.scrollWidth > window.innerWidth,
     bg: getComputedStyle(document.body).backgroundColor,
     particles: getComputedStyle(document.querySelector('.edge-flow')).display,
-    smallTargets: [...document.querySelectorAll('.topbar button, .topbar a, .topbar input, .map-controls button')].filter((el) => el.offsetParent !== null && el.getBoundingClientRect().height < 44).map((el) => el.id || el.textContent.trim()),
+    smallTargets: [...document.querySelectorAll('.topbar button, .topbar a, .topbar input, .map-controls button, #shepherd-button')].filter((el) => el.offsetParent !== null && el.getBoundingClientRect().height < 44).map((el) => el.id || el.textContent.trim()),
   }));
   check('360px wide: no horizontal scrolling', !layout.overflow);
   check('360px wide: tap targets are at least 44px', layout.smallTargets.length === 0, layout.smallTargets.join(','));
@@ -632,13 +695,32 @@ try {
         const b = r.points[r.points.length - 1];
         return (a.y < span.minY && b.y > span.maxY) || (a.x < span.minX && b.x > span.maxX);
       });
-      return { mountains: land.mountains.length, onPlateau, inValley, hugged, plateaus: land.plateaus.length, rivers: land.rivers.length, riverOnPlateau, edgeToEdge, bridges: land.bridges.length, json: JSON.stringify(land.mountains) };
+      // Where footpaths cross rivers, worked out here from the drawn lines: each needs a bridge, and each bridge a crossing.
+      const cross = (p, q, r, t) => {
+        const d = (q.x - p.x) * (t.y - r.y) - (q.y - p.y) * (t.x - r.x);
+        if (!d) return null;
+        const u = ((r.x - p.x) * (t.y - r.y) - (r.y - p.y) * (t.x - r.x)) / d;
+        const v = ((r.x - p.x) * (q.y - p.y) - (r.y - p.y) * (q.x - p.x)) / d;
+        return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? { x: p.x + u * (q.x - p.x), y: p.y + u * (q.y - p.y) } : null;
+      };
+      const crossings = [];
+      for (const t of land.trails) for (const r of land.rivers) for (let i = 1; i < t.points.length; i++) for (let j = 1; j < r.points.length; j++) {
+        const c = cross(t.points[i - 1], t.points[i], r.points[j - 1], r.points[j]);
+        if (c) crossings.push(c);
+      }
+      const unbridged = crossings.filter((c) => !land.bridges.some((b) => Math.hypot(b.x - c.x, b.y - c.y) < 12)).length;
+      const stray = land.bridges.filter((b) => !crossings.some((c) => Math.hypot(b.x - c.x, b.y - c.y) < 12)).length;
+      return { mountains: land.mountains.length, onPlateau, inValley, hugged, plateaus: land.plateaus.length, rivers: land.rivers.length, riverOnPlateau, edgeToEdge, bridges: land.bridges.length, crossings: crossings.length, unbridged, stray, json: JSON.stringify(land.mountains) };
     });
   const land1 = await terrainOk();
   check('Mountains fill the gaps but never stand on a plateau, a footpath or a river', land1.mountains > 30 && land1.onPlateau === 0 && land1.inValley === 0, `${land1.mountains} mountains`);
   check('Plateaus sit nestled among mountains (no cliff band)', land1.hugged >= land1.plateaus * 0.75 && (await pl.locator('.cliff').count()) === 0, `${land1.hugged} of ${land1.plateaus}`);
   check('Rivers run along the long valleys, edge to edge, never touching a plateau', land1.rivers >= 1 && land1.riverOnPlateau === 0 && land1.edgeToEdge && counts.rivers === land1.rivers, JSON.stringify({ rivers: land1.rivers, riverOnPlateau: land1.riverOnPlateau, edgeToEdge: land1.edgeToEdge }));
-  check('A stone arch bridge wherever a footpath crosses a river', land1.bridges > 0 && counts.bridges === land1.bridges && (await pl.locator('.bridge .bridge-arch').count()) === land1.bridges, `${land1.bridges} bridges`);
+  check(
+    'A stone arch bridge wherever a footpath crosses a river (and nowhere else)',
+    land1.unbridged === 0 && land1.stray === 0 && counts.bridges === land1.bridges && (await pl.locator('.bridge .bridge-arch').count()) === land1.bridges,
+    `${land1.crossings} crossings, ${land1.bridges} bridges`,
+  );
   await pl.screenshot({ path: join(SHOTS, '12-plateau-map.png') });
   await pl.reload();
   await pl.waitForSelector('.plateau');
@@ -659,7 +741,7 @@ try {
   }));
   check('Clicking a plateau opens its piece', pSel.title === 'The map is a claim' && JSON.stringify(pSel.selected) === '["sample0003"]');
   // By now earlier sections have added pieces of their own, so expect the lineage of the live graph.
-  const liveFlows = g13.flows.map((x) => [x.source, x.target]);
+  const liveFlows = g13.flows.map((x) => [x.source, x.target, x.note, x.kind]);
   check('Plateaus upstream and downstream light up like the network', JSON.stringify(pSel.up) === JSON.stringify(bfs('sample0003', 'up', liveFlows)) && JSON.stringify(pSel.down) === JSON.stringify(bfs('sample0003', 'down', liveFlows)) && pSel.trailsUp === pSel.edgesUp, JSON.stringify(pSel));
   await pl.waitForTimeout(700);
   await pl.screenshot({ path: join(SHOTS, '13-plateau-selected.png') });
@@ -747,12 +829,34 @@ try {
   const home = await plateauOf('sample0003');
   const s0 = await shepherdAt();
   check('Opening a piece puts the reader’s shepherd on its plateau', Math.hypot(s0.x - home.x, s0.y - home.y) < home.R && (await herdCount()) === 0);
+  // The reading rail: the shepherd at the top, the piece's animal waiting at the bottom.
+  const railState = () =>
+    sp.evaluate(() => {
+      const rail = document.querySelector('.read-rail').getBoundingClientRect();
+      const thumb = document.querySelector('.rail-thumb').getBoundingClientRect();
+      const goal = document.querySelector('.rail-goal');
+      return { at: (thumb.top - rail.top) / rail.height, goal: goal.className, label: goal.textContent, scrollbar: getComputedStyle(document.querySelector('#drawer-body')).scrollbarWidth };
+    });
+  const r0 = await railState();
+  check('The article’s scroll rail has the shepherd at the top and “+1” at the bottom', r0.at < 0.1 && r0.label.startsWith('+1') && !r0.goal.includes('is-reached') && r0.scrollbar === 'none', JSON.stringify(r0));
+  check('The shepherd on the rail wears the reader’s outfit', (await sp.locator('.rail-thumb .shepherd-avatar .sh-hat').count()) > 0);
   await scrollTo(1);
   await sp.waitForFunction(() => document.querySelector('#herd-count').textContent === '1');
-  check('Reading to the end adds an animal to the herd', (await sp.locator('.notice').textContent()).includes('joins your herd') && (await sp.locator('.shepherd-herd .follower').count()) === 1);
+  const lit = await sp.evaluate(() => ({
+    goal: document.querySelector('.rail-goal').className,
+    chip: document.querySelector('#shepherd-button').className,
+    plus: document.querySelector('.sp-plus').textContent,
+    rising: document.querySelector('.sp-plus').classList.contains('is-rising'),
+    said: document.querySelector('#herd-announce').textContent,
+  }));
+  check('Reaching the end lights up the +1 on the rail', lit.goal.includes('is-reached'), lit.goal);
+  check('…and at the same time the map’s counter shows “+1” with the new animal', lit.chip.includes('is-plus') && lit.rising && /^\+1 (sheep|cow|goat)$/.test(lit.plus), JSON.stringify(lit));
+  check('Reading to the end adds an animal to the herd', lit.said.includes('joins your herd') && (await sp.locator('.shepherd-herd .follower').count()) === 1);
+  check('The +1 shows on the map, not in the article', (await sp.locator('#drawer .sp-plus, #drawer #shepherd').count()) === 0 && (await sp.evaluate(() => document.querySelector('.sp-plus').getBoundingClientRect().right <= document.querySelector('#drawer').getBoundingClientRect().left)));
+  await sp.screenshot({ path: join(SHOTS, '14-plus-one.png') });
 
-  // Next piece: an onward flow, chosen from its pop-up. Scrolling walks the shepherd there.
-  await sp.locator('.flow-pop-down', { hasText: 'Notes that talk' }).click();
+  // Next piece: chosen from the Read on list. Scrolling walks the shepherd there.
+  await sp.locator('.read-on-title', { hasText: 'Notes that talk' }).click();
   await sp.waitForFunction(() => document.querySelector('.reader-title')?.textContent === 'Notes that talk to each other');
   await sp.waitForTimeout(400);
   const target = await plateauOf('sample0006');
@@ -767,6 +871,16 @@ try {
     nearTrail < 6 && Math.hypot(mid.x - start.x, mid.y - start.y) > 15 && Math.hypot(mid.x - target.x, mid.y - target.y) > target.R * 0.6,
     `${nearTrail.toFixed(1)} from the path`,
   );
+  const rMid = await railState();
+  check('Halfway through, the shepherd is halfway down the rail', rMid.at > 0.3 && rMid.at < 0.65, rMid.at.toFixed(2));
+  // Clicking the rail jumps through the article.
+  const railBox = await sp.locator('.read-rail').boundingBox();
+  await sp.mouse.click(railBox.x + railBox.width / 2, railBox.y + 18 + (railBox.height - 72) * 0.25);
+  const jumped = await sp.evaluate(() => {
+    const b = document.querySelector('#drawer-body');
+    return b.scrollTop / (b.scrollHeight - b.clientHeight);
+  });
+  check('Clicking the rail scrolls the article to that point', Math.abs(jumped - 0.25) < 0.12, jumped.toFixed(2));
   await scrollTo(0.1);
   await sp.waitForTimeout(400);
   const back = await shepherdAt();
@@ -820,57 +934,79 @@ try {
   }, citeSource);
   check('The herd and the shepherd’s place are remembered in this browser', remembered.herd === '2' && remembered.d < 6, JSON.stringify(remembered));
 
-  // Linking with a passphrase: the herd follows the reader to another device.
+  // A shepherd account: the herd and outfit follow the reader to another device.
   const HERD_PASS = 'a herd passphrase that is long enough';
-  await sp.click('#herd-button');
-  await sp.fill('#herd-pass', HERD_PASS);
-  await sp.locator('.herd-link button[type=submit]').click();
-  await sp.waitForSelector('.herd-linked');
-  check('A reader can link their herd with a passphrase', await sp.locator('#herd-button.is-linked').count() === 1);
+  const openPanel = async (page) => {
+    if (await page.locator('#shepherd-card').isHidden()) await page.click('#shepherd-button');
+    await page.waitForSelector('#shepherd-card:not([hidden])');
+  };
+  await openPanel(sp);
+  check('The shepherd panel sits at the top right of the map', await sp.evaluate(() => {
+    const r = document.querySelector('#shepherd-button').getBoundingClientRect();
+    return r.top < 120 && innerWidth - r.right < 40;
+  }));
+  await sp.locator('.sp-tabs button', { hasText: 'Create a shepherd' }).click();
+  check('Creating a shepherd shows the passphrase note', (await sp.locator('#shepherd-card .sp-note').textContent()).includes('Please note it down somewhere'));
+  await sp.fill('#sp-username', 'Ewe Tester');
+  await sp.fill('#sp-pass', HERD_PASS);
+  await sp.locator('#shepherd-card form button[type=submit]').click();
+  await sp.waitForFunction(() => document.querySelector('#shepherd-button .sp-name')?.textContent === 'Ewe Tester');
+  check('A reader can create a shepherd with a username and passphrase', (await sp.locator('#herd-count').textContent()) === '2');
+  // The outfit: a flat cap and a loch-blue tunic, on the map and in the panel.
+  await sp.locator('.sp-hat', { hasText: 'Flat cap' }).click();
+  await sp.locator('.sp-swatch[aria-label="Tunic: Loch blue"]').click();
+  const worn = await sp.evaluate(() => ({
+    tunic: document.querySelector('.shepherd').style.getPropertyValue('--sh-tunic'),
+    cap: document.querySelector('.shepherd .sh-hat').getAttribute('d').includes('4.4'),
+    chip: document.querySelector('#shepherd-button .shepherd-avatar').style.getPropertyValue('--sh-tunic'),
+    pressed: document.querySelector('.sp-hat[aria-pressed="true"]').textContent,
+  }));
+  check('The hat and clothes can be changed, and the shepherd on the map wears them', worn.tunic === '#3f6f9f' && worn.cap && worn.chip === '#3f6f9f' && worn.pressed.includes('Flat cap'), JSON.stringify(worn));
+  await sp.screenshot({ path: join(SHOTS, '16-shepherd-panel.png') });
+  await sp.waitForTimeout(1200); // the outfit is sent to the site after a moment
   const other = await freshContext({ viewport: { width: 1280, height: 800 } });
   const op = await other.newPage();
   watch(op, 'other-device');
   await op.goto(BASE + '/');
   await op.waitForSelector('.plateau');
   check('A new device starts with no herd', (await op.locator('#herd-count').textContent()) === '0');
-  await op.click('#herd-button');
-  await op.fill('#herd-pass', HERD_PASS);
-  await op.locator('.herd-link button[type=submit]').click();
+  await openPanel(op);
+  await op.locator('.sp-tabs button', { hasText: 'Log in' }).click();
+  await op.fill('#sp-username', 'ewe tester');
+  await op.fill('#sp-pass', 'not the passphrase');
+  await op.locator('#shepherd-card form button[type=submit]').click();
+  await op.waitForFunction(() => /doesn’t match/.test(document.querySelector('#shepherd-card .form-status')?.textContent || ''));
+  check('Logging in with the wrong passphrase is refused', true);
+  await op.fill('#sp-pass', HERD_PASS);
+  await op.locator('#shepherd-card form button[type=submit]').click();
   await op.waitForFunction(() => document.querySelector('#herd-count').textContent === '2');
   await op.waitForFunction(() => window.__flows.map.shepherd.placed);
-  check('Linking the same passphrase on another device brings the herd and the shepherd over', (await op.locator('.shepherd-herd .follower').count()) === 2);
-  const wrong = await freshContext({ viewport: { width: 1280, height: 800 } });
-  const wp = await wrong.newPage();
-  await wp.goto(BASE + '/');
-  await wp.waitForSelector('.plateau');
-  await wp.click('#herd-button');
-  await wp.fill('#herd-pass', 'a different passphrase entirely');
-  await wp.locator('.herd-link button[type=submit]').click();
-  await wp.waitForSelector('.herd-linked');
-  check('A different passphrase gets a herd of its own', (await wp.locator('#herd-count').textContent()) === '0');
-  await wrong.close();
-  // Deleting it from the site: a fresh link with the same passphrase then starts from nothing.
+  const there = await op.evaluate(() => ({ name: document.querySelector('#shepherd-button .sp-name').textContent, tunic: document.querySelector('.shepherd').style.getPropertyValue('--sh-tunic'), followers: document.querySelectorAll('.shepherd-herd .follower').length }));
+  check('Logging in on another device brings the herd, the outfit and the shepherd over', there.name === 'Ewe Tester' && there.tunic === '#3f6f9f' && there.followers === 2, JSON.stringify(there));
   op.on('dialog', (d) => d.accept());
-  await op.locator('.herd-panel button', { hasText: 'Delete it from the site' }).click();
-  await op.waitForSelector('#herd-button:not(.is-linked)');
-  const gone = await json('/api/herd', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ key: await op.evaluate(async (p) => (await import('/js/tripcode.js')).computeHerdKey('thought-flows:v1', p), HERD_PASS), read: [] }),
-  });
-  check('A reader can delete their herd from the site', gone.status === 200 && gone.body.read.length === 0, JSON.stringify(gone.body));
-  await op.locator('.herd-panel button', { hasText: 'Start a new herd' }).click();
+  await openPanel(op);
+  await op.locator('#shepherd-card button', { hasText: 'Log out' }).click();
   await op.waitForFunction(() => document.querySelector('#herd-count').textContent === '0');
-  check('“Start a new herd” clears the herd in this browser', (await op.locator('.shepherd-herd .follower').count()) === 0);
+  check('Logging out leaves nothing of the shepherd on that device', (await op.locator('#shepherd-button .sp-name').textContent()) === 'Shepherd' && (await op.evaluate(() => localStorage.getItem('tf-shepherd'))) === null);
+  await op.locator('.sp-tabs button', { hasText: 'Log in' }).click();
+  await op.fill('#sp-username', 'Ewe Tester');
+  await op.fill('#sp-pass', HERD_PASS);
+  await op.locator('#shepherd-card form button[type=submit]').click();
+  await op.waitForFunction(() => document.querySelector('#herd-count').textContent === '2');
+  await op.locator('#shepherd-card button', { hasText: 'Delete this shepherd' }).click();
+  await op.waitForFunction(() => document.querySelector('#shepherd-button .sp-name')?.textContent === 'Shepherd');
+  const gone = await json('/api/account/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'Ewe Tester', passphrase: HERD_PASS }) });
+  check('A shepherd can delete their account', gone.status === 404, JSON.stringify(gone.body));
+  await openPanel(op);
+  await op.locator('#shepherd-card button', { hasText: 'Start a new herd' }).click();
+  check('“Start a new herd” clears the herd in this browser', (await op.locator('#herd-count').textContent()) === '0' && (await op.locator('.shepherd-herd .follower').count()) === 0);
   await other.close();
 
-  // The network view: no shepherd, but reading still earns animals, and the pop-ups surround the piece.
-  if (await sp.locator('#herd-panel').isHidden()) await sp.click('#herd-button');
-  await sp.locator('.herd-panel button', { hasText: 'Unlink this device' }).click();
+  // The network view: no shepherd on the map, but reading still earns animals.
   await sp.keyboard.press('Escape');
   await sp.click('#layer-network');
   await sp.goto(BASE + '/a/sample0001');
-  await sp.waitForSelector('.flow-pop');
+  await sp.waitForSelector('.read-on');
   check('In the network view the shepherd stays off the map', await sp.locator('.shepherd-layer').isHidden());
   await sp.evaluate(() => {
     const b = document.querySelector('#drawer-body');

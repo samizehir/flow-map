@@ -1,6 +1,7 @@
 // The article form, in three modes:
 //   'new'          public submission (or instant publishing with the admin key)
-//   'author-edit'  the author proposes an edit, proving ownership with pen name + passphrase
+//   'author-edit'  the author proposes an edit, proving ownership with their passphrase
+//                  (or simply by being logged in as the shepherd who signed it)
 //   'admin-edit'   the admin edits anything
 
 import { api, ApiError } from './api.js';
@@ -10,18 +11,23 @@ import { computeSigKey, passphraseAdvice } from './tripcode.js';
 import { mountTurnstile } from './turnstile.js';
 import { search } from './graph.js';
 import { describeSource, normaliseSourceUrl } from './sources.js';
+import { CONNECTION_KINDS, KINDS } from './connections.js';
+import { PASS_HINT } from './shepherd-panel.js';
 
 const draftStore = storage('sessionStorage');
 const DRAFT_KEY = 'tf-draft';
 let uid = 0;
 
 export function mountArticleForm(root, opts) {
-  const { mode, article = null, articles = [], tagCounts = [], config, adminKey = null, onDone, onCancel } = opts;
+  const { mode, article = null, articles = [], tagCounts = [], config, adminKey = null, shepherd = null, onSigned = () => {}, onDone, onCancel } = opts;
   const L = config.limits;
   const isNew = mode === 'new';
   const isAuthor = mode === 'author-edit';
   const isAdminEdit = mode === 'admin-edit';
   const needsTurnstile = !adminKey && !isAdminEdit;
+  // A logged-in shepherd signs new pieces with their account, and can edit the pieces it signed.
+  const ownsArticle = isAuthor && shepherd && article && shepherd.username.toLowerCase() === article.pen_name.toLowerCase() && shepherd.signature === article.signature;
+  let signAsShepherd = isNew && Boolean(shepherd) && config.signing;
   clear(root);
 
   if (isNew && !config.submissionsOpen && !adminKey) {
@@ -66,10 +72,8 @@ export function mountArticleForm(root, opts) {
 
   const pass = h('input', { type: 'password', name: 'passphrase', autocomplete: 'off', spellcheck: 'false' });
   const passAdvice = h('p', { class: 'hint advice', 'aria-live': 'polite' });
-  const markOut = h('span', { class: 'mark-preview', 'aria-live': 'polite' });
   pass.addEventListener('input', () => {
     passAdvice.textContent = passphraseAdvice(pass.value);
-    markOut.textContent = '';
   });
   const showPass = h('button', {
     type: 'button',
@@ -80,22 +84,6 @@ export function mountArticleForm(root, opts) {
       showPass.textContent = pass.type === 'password' ? 'Show' : 'Hide';
     },
   });
-  const previewMark = h('button', {
-    type: 'button',
-    class: 'link-button',
-    text: 'Preview my mark',
-    onclick: async () => {
-      if (!pass.value.trim()) return (markOut.textContent = 'Enter a passphrase first.');
-      markOut.textContent = '…';
-      try {
-        const { signature } = await api.sign(await computeSigKey(config.siteSalt, pen.value, pass.value));
-        markOut.textContent = `◆${signature}`;
-      } catch (err) {
-        markOut.textContent = err.message;
-      }
-    },
-  });
-
   const summary = h('textarea', { name: 'summary', rows: 3, maxlength: L.summary + 40 });
   summary.value = initial.summary || '';
 
@@ -133,10 +121,8 @@ export function mountArticleForm(root, opts) {
 
   const selfId = article?.id;
   const pickable = articles.filter((a) => a.id !== selfId);
-  const buildsOn = flowPicker('builds_on', pickable, article?.builds_on || draft.builds_on || [], L.note);
-  const feedsInto = flowPicker('feeds_into', pickable, article?.feeds_into || draft.feeds_into || [], L.note);
-  errors.set('builds_on', { err: buildsOn.err, control: buildsOn.input });
-  errors.set('feeds_into', { err: feedsInto.err, control: feedsInto.input });
+  const connections = connectionEditor(pickable, article?.connections || draft.connections || [], L, () => saveDraft());
+  errors.set('connections', { err: connections.err, control: connections.addButton });
   const references = referenceEditor(article?.references || draft.references || [], L, () => saveDraft());
   errors.set('references', { err: references.err, control: references.addButton });
 
@@ -173,24 +159,55 @@ export function mountArticleForm(root, opts) {
   });
 
   const intro = isNew
-    ? h('p', { class: 'lede', text: adminKey ? 'Admin key found in this tab: this piece will be published straight away.' : 'No account or email needed. Pieces appear on the map once the site owner approves them.' })
+    ? adminKey
+      ? h('p', { class: 'lede', text: 'Admin key found in this tab: this piece will be published straight away.' })
+      : null
     : isAuthor
-      ? h('p', { class: 'lede' }, 'Enter the passphrase you signed this piece with ', h('strong', { class: 'mark', text: `◆${article.signature}` }), '. Your edit replaces the published version once the site owner approves it.')
+      ? ownsArticle
+        ? h('p', { class: 'lede' }, 'You’re logged in as ', h('strong', { text: shepherd.username }), ', who signed this piece. Your edit replaces the published version once the site owner approves it.')
+        : h('p', { class: 'lede' }, 'Enter the passphrase you signed this piece with ', h('strong', { class: 'mark', text: `◆${article.signature}` }), '. Your edit replaces the published version once the site owner approves it.')
       : null;
 
-  const passField = isAdminEdit
-    ? null
-    : field('passphrase', isAuthor ? 'Passphrase' : 'Signature passphrase (optional)', pass, {
-        hint: isAuthor
-          ? 'The same passphrase you used when you submitted it.'
-          : 'Use the same passphrase each time to prove later pieces are yours, and to edit or withdraw this one later. It never leaves your browser and is never stored.',
-        required: isAuthor,
-      });
+  const passField =
+    isAdminEdit || ownsArticle
+      ? null
+      : field('passphrase', isAuthor ? 'Passphrase' : 'Passphrase (optional)', pass, {
+          hint: isAuthor ? 'The same passphrase you used when you submitted it.' : PASS_HINT,
+          required: isAuthor,
+        });
   if (passField) {
-    passField.querySelector('input').after(h('div', { class: 'inline-actions' }, showPass, isNew && config.signing ? previewMark : null, markOut));
+    passField.querySelector('input').after(h('div', { class: 'inline-actions' }, showPass));
     passField.append(passAdvice);
+    if (isNew && config.signing) passField.append(h('p', { class: 'hint', text: 'With a passphrase, your pen name becomes your shepherd’s username: log in with the two on any device to keep your herd, and to edit your pieces. The site keeps the passphrase encrypted; the site owner can read it to help if you lose it.' }));
     if (isNew && !config.signing) passField.append(h('p', { class: 'hint warn', text: 'Signatures are not set up on this site yet, so leave this empty for now.' }));
   }
+
+  // Logged in: the piece is signed with the shepherd's name, unless they choose to post it unsigned.
+  const penField = field('pen_name', 'Pen name', pen, {
+    counter: isAuthor ? null : L.penName,
+    required: true,
+    hint: isAuthor ? 'Fixed: your mark depends on it.' : 'Any name you like, or leave it as Anonymous.',
+  });
+  const signingBox = signAsShepherd
+    ? (() => {
+        const unsigned = h('input', { type: 'checkbox', id: `f-unsigned-${++uid}` });
+        const box = h(
+          'div',
+          { class: 'signing-as' },
+          h('p', {}, 'Signing as ', h('strong', { text: shepherd.username }), shepherd.signature ? h('span', { class: 'mark', text: ` ◆${shepherd.signature}` }) : null, h('span', { class: 'hint', text: ' (your shepherd)' })),
+          h('label', { class: 'check', for: unsigned.id }, unsigned, ' Post this one unsigned, under another pen name'),
+        );
+        const sync = () => {
+          signAsShepherd = !unsigned.checked;
+          penField.hidden = signAsShepherd;
+          if (signAsShepherd) pen.value = shepherd.username;
+          else if (pen.value === shepherd.username) pen.value = 'Anonymous';
+        };
+        unsigned.addEventListener('change', sync);
+        sync();
+        return box;
+      })()
+    : null;
 
   const turnstileBox = h('div', { class: 'turnstile-box' });
   const status = h('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
@@ -204,13 +221,13 @@ export function mountArticleForm(root, opts) {
     form,
     summaryBox,
     field('title', 'Title', title, { counter: L.title, required: true }),
-    field('pen_name', 'Pen name', pen, { counter: isAuthor ? null : L.penName, required: true, hint: isAuthor ? 'Fixed: your mark depends on it.' : 'Any name you like. Choose a different one for each piece if you prefer.' }),
-    passField,
+    signingBox,
+    penField,
+    signingBox ? null : passField,
     field('summary', 'Summary (optional)', summary, { counter: L.summary, hint: 'Shown when someone hovers over your piece on the map.' }),
     field('tags', 'Tags', tags, { hint: `Comma separated, up to ${L.tags}. Shared tags help related pieces sit together.` }),
     tagSuggest,
-    buildsOn.el('Builds on', 'Earlier pieces whose ideas carry into this one. Each link can say how.'),
-    feedsInto.el('Feeds into', 'Pieces already on the map that this one turns out to set up.'),
+    connections.el,
     h(
       'div',
       { class: 'field', dataset: { field: 'body' } },
@@ -240,7 +257,7 @@ export function mountArticleForm(root, opts) {
     if (!isNew) return;
     draftStore.set(
       DRAFT_KEY,
-      JSON.stringify({ title: title.value, pen_name: pen.value, summary: summary.value, external_url: link.value, tags: tags.value.split(','), body: body.value, builds_on: buildsOn.value(), feeds_into: feedsInto.value(), references: references.value() }),
+      JSON.stringify({ title: title.value, pen_name: pen.value, summary: summary.value, external_url: link.value, tags: tags.value.split(','), body: body.value, connections: connections.draft(), references: references.value() }),
     );
   }
   let draftTimer = null;
@@ -282,15 +299,19 @@ export function mountArticleForm(root, opts) {
     if (link.value.trim() && !/^https:\/\//i.test(link.value.trim())) list.push({ field: 'external_url', message: 'The link must start with https://' });
     const tagList = tags.value.split(',').map((t) => t.trim()).filter(Boolean);
     if (new Set(tagList.map((t) => t.toLowerCase())).size > L.tags) list.push({ field: 'tags', message: `At most ${L.tags} tags.` });
-    if (buildsOn.value().length + feedsInto.value().length > L.flows) list.push({ field: 'builds_on', message: `At most ${L.flows} connections in total.` });
+    list.push(...connections.problems());
     list.push(...references.problems());
-    if (isAuthor && !pass.value.trim()) list.push({ field: 'passphrase', message: 'Enter your passphrase.' });
+    if (isAuthor && !ownsArticle && !pass.value.trim()) list.push({ field: 'passphrase', message: 'Enter your passphrase.' });
     return list;
   }
 
   async function authorProof() {
     const proof = {};
-    if (pass.value.trim() && !isAdminEdit) proof.sig_key = await computeSigKey(config.siteSalt, pen.value, pass.value);
+    if (isNew && signAsShepherd) proof.sig_key = shepherd.key;
+    else if (ownsArticle) proof.sig_key = shepherd.key;
+    // A new piece sends the passphrase itself: the site signs with it and keeps it (encrypted) for the shepherd account.
+    else if (isNew && pass.value.trim()) proof.passphrase = pass.value;
+    else if (isAuthor && pass.value.trim()) proof.sig_key = await computeSigKey(config.siteSalt, pen.value, pass.value);
     if (needsTurnstile) {
       proof.turnstile_token = turnstile.token();
       if (!proof.turnstile_token) throw new ApiError('Please complete the spam check first.', 400);
@@ -312,8 +333,7 @@ export function mountArticleForm(root, opts) {
         external_url: link.value,
         tags: tags.value.split(','),
         body: body.value,
-        builds_on: buildsOn.value(),
-        feeds_into: feedsInto.value(),
+        connections: connections.value(),
         references: references.value(),
         ...(isAuthor ? {} : { pen_name: pen.value }),
         ...(await authorProof()),
@@ -323,6 +343,7 @@ export function mountArticleForm(root, opts) {
       else if (isAuthor) result = await api.edit(article.id, payload, adminKey);
       else result = await api.admin.update(adminKey, article.id, payload);
       if (isNew) draftStore.remove(DRAFT_KEY);
+      if (result.shepherd) onSigned(result.shepherd);
       status.textContent = '';
       showDone(result);
     } catch (err) {
@@ -335,7 +356,7 @@ export function mountArticleForm(root, opts) {
   });
 
   async function doWithdraw() {
-    if (!pass.value.trim()) return showErrors([{ field: 'passphrase', message: 'Enter your passphrase to withdraw this piece.' }], 'Enter your passphrase first.');
+    if (!ownsArticle && !pass.value.trim()) return showErrors([{ field: 'passphrase', message: 'Enter your passphrase to withdraw this piece.' }], 'Enter your passphrase first.');
     if (!window.confirm('Withdraw this piece? It will be removed from the map for good, along with every flow touching it.')) return;
     withdraw.disabled = true;
     try {
@@ -366,8 +387,13 @@ export function mountArticleForm(root, opts) {
         h('p', { class: 'hint' }, 'Its address will be ', h('code', { text: `${location.origin}/a/${result.id}` }), ' (it works once the piece is approved).'),
       );
     }
-    if (result.signature) {
-      done.append(h('p', {}, 'Signed ', h('strong', { class: 'mark', text: `◆${result.signature}` }), '. Use the same pen name and passphrase next time to get the same mark.'));
+    if (result.shepherd?.created) {
+      done.append(
+        h('p', {}, 'Signed ', h('strong', { class: 'mark', text: `◆${result.signature}` }), ' by your new shepherd ', h('strong', { text: result.shepherd.username }), '. You’re logged in on this device.'),
+        h('p', { class: 'sp-note', text: `Log in as “${result.shepherd.username}” with the same passphrase on any other device, and to edit or withdraw your pieces. Please note the passphrase down somewhere.` }),
+      );
+    } else if (result.signature) {
+      done.append(h('p', {}, 'Signed ', h('strong', { class: 'mark', text: `◆${result.signature}` }), result.shepherd ? ` as ${result.shepherd.username}.` : '.'));
     }
     root.append(done);
     done.querySelector('h1').focus();
@@ -377,89 +403,179 @@ export function mountArticleForm(root, opts) {
   return heading;
 }
 
-/** A searchable multi-select of published articles, each with an optional "how" note. */
-function flowPicker(name, articles, initial, noteLimit) {
+/**
+ * Connections to other pieces: rows of [type of connection] [piece, found with
+ * the map's search] [how they connect, optional]. "Add +" adds a row.
+ */
+function connectionEditor(articles, initial, L, onChange) {
   const byId = new Map(articles.map((a) => [a.id, a]));
-  const chosen = new Map();
-  const list = h('ul', { class: 'picked' });
-  const results = h('ul', { class: 'picker-results', role: 'listbox', hidden: true });
-  const input = h('input', { type: 'search', autocomplete: 'off', placeholder: articles.length ? 'Search the map by title, pen name or tag…' : 'No published pieces yet', disabled: !articles.length });
-  input.setAttribute('role', 'combobox');
-  input.setAttribute('aria-expanded', 'false');
-
-  const add = (id, note = '') => {
-    const a = byId.get(id);
-    if (!a || chosen.has(id)) return;
-    const noteInput = h('input', { type: 'text', class: 'note-input', maxlength: noteLimit, placeholder: 'How does the idea carry over? (optional)', 'aria-label': `How ${a.title} connects` });
-    noteInput.value = note || '';
-    const row = h(
-      'li',
-      {},
-      h('div', { class: 'picked-head' }, h('span', { class: 'picked-title', text: a.title }), h('button', { type: 'button', class: 'icon-button small', 'aria-label': `Remove ${a.title}`, text: '×', onclick: () => (chosen.delete(id), row.remove()) })),
-      noteInput,
-    );
-    chosen.set(id, noteInput);
-    list.append(row);
-  };
-  for (const f of initial) add(f.id, f.note);
-
-  const close = () => {
-    results.hidden = true;
-    input.setAttribute('aria-expanded', 'false');
-  };
-  input.addEventListener('input', () => {
-    clear(results);
-    const found = search(articles, input.value, 6).filter((a) => !chosen.has(a.id));
-    for (const a of found) {
-      results.append(
-        h(
-          'li',
-          { role: 'option' },
-          h('button', {
-            type: 'button',
-            class: 'picker-option',
-            onclick: () => {
-              add(a.id);
-              input.value = '';
-              close();
-              input.focus();
-            },
-          }, h('span', { text: a.title }), h('span', { class: 'hint', text: ` · ${a.pen_name}` })),
-        ),
-      );
-    }
-    results.hidden = !found.length;
-    input.setAttribute('aria-expanded', String(!results.hidden));
-  });
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') close();
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      results.querySelector('button')?.click();
-    }
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      results.querySelector('button')?.focus();
-    }
-  });
-  results.addEventListener('keydown', (e) => {
-    const items = [...results.querySelectorAll('button')];
-    const i = items.indexOf(document.activeElement);
-    if (e.key === 'ArrowDown') (e.preventDefault(), items[Math.min(items.length - 1, i + 1)]?.focus());
-    if (e.key === 'ArrowUp') (e.preventDefault(), i <= 0 ? input.focus() : items[i - 1].focus());
-    if (e.key === 'Escape') (close(), input.focus());
-  });
-
+  const rows = [];
+  const list = h('ol', { class: 'conn-rows' });
   const err = h('p', { class: 'field-error', hidden: true });
+  const addButton = h('button', { type: 'button', class: 'button small conn-add', 'aria-label': 'Add a connection', disabled: !articles.length }, 'Add ', h('span', { 'aria-hidden': 'true', text: '+' }));
+  const taken = (except) => new Set(rows.filter((r) => r !== except && r.id).map((r) => r.id));
+
+  function addRow({ id = null, kind = '', note = '' } = {}, { focus = false } = {}) {
+    const n = ++uid;
+    const row = { id: null };
+    const kindSelect = h(
+      'select',
+      { class: 'conn-kind', id: `f-conn-kind-${n}`, 'aria-label': 'Type of connection' },
+      h('option', { value: '', text: 'Type of connection…' }),
+      CONNECTION_KINDS.map((k) => h('option', { value: k, text: KINDS[k].label })),
+    );
+    kindSelect.value = CONNECTION_KINDS.includes(kind) ? kind : '';
+    const noteInput = h('input', { type: 'text', class: 'note-input', maxlength: L.note, placeholder: 'How do they connect? (optional)', 'aria-label': 'How they connect' });
+    noteInput.value = note || '';
+
+    // The piece: a search box until one is chosen, then its title with a way to change it.
+    const input = h('input', { type: 'search', class: 'conn-search', autocomplete: 'off', placeholder: 'Search the map by title, pen name or tag…', 'aria-label': 'Piece to connect to', role: 'combobox', 'aria-expanded': 'false' });
+    const results = h('ul', { class: 'picker-results', role: 'listbox', hidden: true });
+    const chosen = h('div', { class: 'conn-chosen', hidden: true });
+    const pieceBox = h('div', { class: 'picker-box conn-piece' }, input, results, chosen);
+
+    const close = () => {
+      results.hidden = true;
+      input.setAttribute('aria-expanded', 'false');
+    };
+    const choose = (pieceId) => {
+      const a = byId.get(pieceId);
+      if (!a) return;
+      row.id = pieceId;
+      clear(chosen);
+      append(
+        chosen,
+        h('span', { class: 'picked-title', text: a.title }),
+        h('span', { class: 'hint', text: ` · ${a.pen_name}` }),
+        h('button', {
+          type: 'button',
+          class: 'link-button',
+          text: 'change',
+          'aria-label': `Change the piece (${a.title})`,
+          onclick: () => {
+            row.id = null;
+            chosen.hidden = true;
+            input.hidden = false;
+            input.value = '';
+            input.focus();
+            onChange();
+          },
+        }),
+      );
+      chosen.hidden = false;
+      input.hidden = true;
+      input.value = '';
+      close();
+      onChange();
+    };
+    input.addEventListener('input', () => {
+      clear(results);
+      const skip = taken(row);
+      const found = search(articles, input.value, 6).filter((a) => !skip.has(a.id));
+      for (const a of found) {
+        results.append(
+          h(
+            'li',
+            { role: 'option' },
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'picker-option',
+                onclick: () => {
+                  choose(a.id);
+                  noteInput.focus();
+                },
+              },
+              h('span', { text: a.title }),
+              h('span', { class: 'hint', text: ` · ${a.pen_name}` }),
+            ),
+          ),
+        );
+      }
+      results.hidden = !found.length;
+      input.setAttribute('aria-expanded', String(!results.hidden));
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') close();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        results.querySelector('button')?.click();
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        results.querySelector('button')?.focus();
+      }
+    });
+    results.addEventListener('keydown', (e) => {
+      const items = [...results.querySelectorAll('button')];
+      const i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') (e.preventDefault(), items[Math.min(items.length - 1, i + 1)]?.focus());
+      if (e.key === 'ArrowUp') (e.preventDefault(), i <= 0 ? input.focus() : items[i - 1].focus());
+      if (e.key === 'Escape') (close(), input.focus());
+    });
+
+    const remove = h('button', {
+      type: 'button',
+      class: 'icon-button small conn-remove',
+      'aria-label': 'Remove this connection',
+      text: '×',
+      onclick: () => {
+        rows.splice(rows.indexOf(row), 1);
+        row.el.remove();
+        addButton.focus();
+        onChange();
+      },
+    });
+    kindSelect.addEventListener('change', () => {
+      row.el.dataset.kind = kindSelect.value;
+      onChange();
+    });
+    Object.assign(row, {
+      kindSelect,
+      input,
+      noteInput,
+      el: h('li', { class: 'conn-row', dataset: { kind: kindSelect.value } }, kindSelect, pieceBox, remove, noteInput),
+    });
+    rows.push(row);
+    list.append(row.el);
+    if (id && byId.has(id)) choose(id);
+    if (focus) kindSelect.focus();
+  }
+
+  for (const c of initial) addRow(c);
+  addButton.addEventListener('click', () => {
+    if (rows.length >= L.flows) return;
+    addRow({}, { focus: true });
+  });
+
   return {
     err,
-    input,
-    value: () => [...chosen].map(([id, noteInput]) => ({ id, note: noteInput.value.trim() })),
-    el(label, hint) {
-      const id = `f-${name}-${++uid}`;
-      input.id = id;
-      return h('div', { class: 'field picker', dataset: { field: name } }, h('label', { for: id, text: label }), h('p', { class: 'hint', text: hint }), list, h('div', { class: 'picker-box' }, input, results), err);
+    addButton,
+    /** Rows with a piece chosen. */
+    value: () => rows.filter((r) => r.id).map((r) => ({ id: r.id, kind: r.kindSelect.value, note: r.noteInput.value.trim() })),
+    draft: () => rows.map((r) => ({ id: r.id, kind: r.kindSelect.value, note: r.noteInput.value })),
+    problems() {
+      const out = [];
+      if (rows.some((r) => r.id && !r.kindSelect.value)) out.push({ field: 'connections', message: 'Choose a type for each connection.' });
+      if (rows.some((r) => !r.id && r.input.value.trim())) out.push({ field: 'connections', message: 'Choose a piece from the search results for each connection, or remove the row.' });
+      if (rows.filter((r) => r.id).length > L.flows) out.push({ field: 'connections', message: `At most ${L.flows} connections.` });
+      return out.slice(0, 1);
     },
+    el: h(
+      'fieldset',
+      { class: 'field connections', dataset: { field: 'connections' } },
+      h('legend', { text: 'Connections' }),
+      h('p', {
+        class: 'hint',
+        text: articles.length
+          ? 'Link your piece to others on the map. A critique, comment or building on draws a path with an arrow from that piece to yours; related ideas are joined without one. Readers find them listed after your references.'
+          : 'There are no published pieces to connect to yet.',
+      }),
+      list,
+      addButton,
+      err,
+    ),
   };
 }
 

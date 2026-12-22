@@ -1,17 +1,25 @@
-// The reading panel: title, byline, tags, prior and onward flows, the body, then references.
+// The reading panel: title, byline, tags, the body, its references, then where to read on.
 
 import { api } from './api.js';
 import { h, clear, formatDate, byline } from './dom.js';
 import { renderMarkdown } from './markdown.js';
 import { describeSource } from './sources.js';
+import { CONNECTION_KINDS, KINDS } from './connections.js';
+import { readOnEntries } from './graph.js';
 
 /**
- * Renders `article` (from the graph) into `root`. Its prior and onward flows are
- * not listed here: they appear as pop-ups on the map. Callbacks: onTag(tag),
+ * Renders `article` (from the graph) into `root`. After the body and references
+ * comes "Read on": the pieces connected to this one, critiques first, then
+ * comments, building on and related ideas. Callbacks: onTag(tag),
  * onAuthor(article), onEdit(article), onSourceHover(sourceId | null),
- * onSourceOpen(sourceId) when a reference is opened, onLoaded() once the body is in.
+ * onSourceOpen(sourceId) when a reference is opened, onReadOn(id) when a
+ * connected piece is chosen, isRead(id) for pieces already in the reader's
+ * herd, onLoaded() once the body is in.
  */
-export function renderReader(root, { article, index, onTag, onAuthor, onEdit, onSourceHover = () => {}, onSourceOpen = () => {}, onLoaded = () => {} }) {
+export function renderReader(
+  root,
+  { article, index, onTag, onAuthor, onEdit, onSourceHover = () => {}, onSourceOpen = () => {}, onReadOn = () => {}, isRead = () => false, onLoaded = () => {} },
+) {
   clear(root);
   const heading = h('h1', { class: 'reader-title', tabindex: '-1', text: article.title });
 
@@ -70,8 +78,56 @@ export function renderReader(root, { article, index, onTag, onAuthor, onEdit, on
     const link = e.target.closest?.('a[data-source]');
     if (link) onSourceOpen(link.dataset.source);
   });
-  loadBody(prose, article, onSourceHover).then(onLoaded);
+  loadBody(prose, article, onSourceHover)
+    .then(() => {
+      if (!prose.isConnected) return;
+      const more = readOnList(article.id, index, { onReadOn, isRead });
+      if (more) prose.append(more);
+    })
+    .then(onLoaded);
   return heading;
+}
+
+function readOnList(id, index, { onReadOn, isRead }) {
+  const entries = readOnEntries(id, index);
+  if (!entries.length) return null;
+  const groups = CONNECTION_KINDS.map((kind) => [kind, entries.filter((e) => e.kind === kind)]).filter(([, list]) => list.length);
+  return h(
+    'section',
+    { class: 'read-on', 'aria-label': 'Read on' },
+    h('h2', {}, h('span', { class: 'read-on-glyph', 'aria-hidden': 'true' }), 'read on'),
+    groups.map(([kind, list]) =>
+      h(
+        'div',
+        { class: `read-on-group kind-${kind}` },
+        h('h3', {}, h('span', { class: `kind-chip kind-${kind}`, text: KINDS[kind].plural })),
+        h(
+          'ul',
+          {},
+          list.map((e) =>
+            h(
+              'li',
+              { dataset: { id: e.id, direction: e.direction } },
+              h(
+                'button',
+                { type: 'button', class: 'read-on-title', onclick: () => onReadOn(e.id) },
+                e.piece.title,
+                isRead(e.id) ? h('span', { class: 'read-on-read', title: 'Already in your herd', text: ' ✓' }) : null,
+              ),
+              h(
+                'span',
+                { class: 'read-on-how' },
+                e.direction === 'related' ? null : h('span', { class: `read-on-dir dir-${e.direction}`, text: `${e.direction === 'response' ? '↳ ' : '↰ '}${KINDS[kind][e.direction]}` }),
+                e.direction === 'related' ? null : ' · ',
+                h('span', { class: 'read-on-by' }, 'by ', byline(e.piece)),
+              ),
+              e.note ? h('span', { class: 'note', text: e.note }) : null,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /** "▪ references (3) · jump to list", inside the lineage box. */

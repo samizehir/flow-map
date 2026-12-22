@@ -4,7 +4,8 @@
 // Their herd (one animal per piece read to the end) follows behind.
 
 import { s, clear } from './dom.js';
-import { hash32 } from './graph.js';
+import { hash32, neighbours } from './graph.js';
+import { cleanOutfit, colourHex } from './outfit.js';
 
 // ---------------------------------------------------------------- the route (pure)
 
@@ -24,11 +25,11 @@ export function planWalk({ index, from, to, pointOf, trailBetween }) {
   if (!start || !end) return [];
   if (from.kind === 'article' && from.id === to) return [end];
   const starts = from.kind === 'article' ? [from.id] : index.sources.get(from.id)?.citedBy || [];
-  const neighbours = (id) => [...(index.parents.get(id) || []), ...(index.children.get(id) || [])].map((x) => x.id);
+  const near = (id) => neighbours(index, id).map((x) => x.id);
   const prev = new Map(starts.map((id) => [id, null]));
   const queue = [...starts];
   for (let head = 0; head < queue.length && !prev.has(to); head++) {
-    for (const n of [...new Set(neighbours(queue[head]))].sort()) {
+    for (const n of [...new Set(near(queue[head]))].sort()) {
       if (prev.has(n)) continue;
       prev.set(n, queue[head]);
       queue.push(n);
@@ -63,19 +64,50 @@ export function pointAt({ points, cum, total }, p) {
 
 // ---------------------------------------------------------------- pictures
 
-function shepherdGlyph() {
+const HAT_SHAPES = {
+  // A wide straw brim with a low crown.
+  straw: [s.bind(null, 'path', { class: 'sh-hat', d: 'M-2,-13.9 Q0,-17.2 2,-13.9 Z' }), s.bind(null, 'path', { class: 'sh-brim', d: 'M-4.2,-13.8 H4.2' })],
+  // A taller felt crown with a narrower brim.
+  felt: [s.bind(null, 'path', { class: 'sh-hat', d: 'M-2.1,-13.9 L-1.7,-17.1 Q0,-17.9 1.7,-17.1 L2.1,-13.9 Z' }), s.bind(null, 'path', { class: 'sh-brim', d: 'M-3.4,-13.9 H3.4' })],
+  // A flat cap with its peak to the front.
+  cap: [s.bind(null, 'path', { class: 'sh-hat', d: 'M-2.2,-13.5 Q-2.2,-15.9 0.1,-16 Q2.1,-15.9 2.4,-14.3 L4.4,-13.8 Q3.2,-13.1 -2.2,-13.5 Z' })],
+  // A woolly hat with a bobble.
+  beanie: [s.bind(null, 'path', { class: 'sh-hat', d: 'M-2.1,-13.4 Q-2.3,-16.6 0,-16.8 Q2.3,-16.6 2.1,-13.4 Z' }), s.bind(null, 'circle', { class: 'sh-hat', cx: 0, cy: -17.3, r: 0.85 })],
+  // No hat: just hair.
+  none: [s.bind(null, 'path', { class: 'sh-hair', d: 'M-1.95,-12.9 Q-1.9,-15 0,-15.05 Q1.9,-15 1.95,-12.9 Q0.6,-14 -1.95,-12.9 Z' })],
+};
+
+/** The shepherd, drawn standing at (0, 0), facing right, in the given outfit's hat. */
+export function shepherdGlyph(outfit) {
+  const o = cleanOutfit(outfit);
   return s(
     'g',
     { class: 'shepherd-body' },
     s('ellipse', { class: 'sh-shadow', cx: 0, cy: 0.4, rx: 4.2, ry: 1.2 }),
     s('path', { class: 'sh-legs', d: 'M-1.1,-0.2 L-1.4,-4.2 M1.1,-0.2 L1.4,-4.2' }),
-    s('path', { class: 'sh-cloak', d: 'M-3.2,-3.8 Q-3.6,-10.4 0,-11.2 Q3.6,-10.4 3.2,-3.8 Z' }),
-    s('path', { class: 'sh-belt', d: 'M-3.1,-6.6 Q0,-5.9 3.1,-6.6' }),
+    s('path', { class: 'sh-cloak', d: 'M-3.9,-3.5 Q-4.5,-10.6 0,-11.4 Q4.5,-10.6 3.9,-3.5 Q0,-2.7 -3.9,-3.5 Z' }),
+    s('path', { class: 'sh-tunic', d: 'M-2.3,-3.7 Q-2.6,-9.9 0,-10.5 Q2.6,-9.9 2.3,-3.7 Z' }),
+    s('path', { class: 'sh-belt', d: 'M-2.4,-6.6 Q0,-5.9 2.4,-6.6' }),
     s('circle', { class: 'sh-face', cx: 0, cy: -12.8, r: 1.9 }),
-    s('path', { class: 'sh-hat', d: 'M-3.8,-13.8 H3.8 M-2,-13.9 Q0,-17.2 2,-13.9 Z' }),
+    HAT_SHAPES[o.hat].map((make) => make()),
     s('path', { class: 'sh-crook', d: 'M3.6,0.2 L3.6,-15 Q3.6,-17.8 5.8,-17.2 Q7.4,-16.6 6.8,-15.1' }),
     s('path', { class: 'sh-arm', d: 'M1.6,-8.8 L3.6,-9.4' }),
   );
+}
+
+/** Sets the outfit's colours on an element that holds shepherd glyphs (as CSS variables). */
+export function wearColours(el, outfit) {
+  const o = cleanOutfit(outfit);
+  el.style.setProperty('--sh-hat', colourHex(o.hatColour));
+  el.style.setProperty('--sh-tunic', colourHex(o.tunic));
+  el.style.setProperty('--sh-cloak', colourHex(o.cloak));
+}
+
+/** A small picture of the shepherd for the page (the panel, the reading rail). */
+export function shepherdAvatar(outfit, { size = 28, className = 'shepherd-avatar' } = {}) {
+  const svg = s('svg', { class: className, viewBox: '-6.5 -19.5 14.5 20.6', width: size, height: Math.round(size * 1.42), 'aria-hidden': 'true', focusable: 'false' }, shepherdGlyph(outfit));
+  wearColours(svg, outfit);
+  return svg;
 }
 
 // ---------------------------------------------------------------- the walker
@@ -93,8 +125,10 @@ const MAX_SHOWN = 24; // more than this follow along as a count by the shepherd
 export function createShepherd({ layer, locate, trail, getIndex, animalGlyph, onMove = () => {} }) {
   const herdLayer = s('g', { class: 'shepherd-herd' });
   const count = s('text', { class: 'herd-count', x: 0, y: -21, 'text-anchor': 'middle' });
-  const flip = s('g', {}, shepherdGlyph());
+  let outfit = cleanOutfit(null);
+  const flip = s('g', {}, shepherdGlyph(outfit));
   const figure = s('g', { class: 'shepherd', hidden: true }, flip, count);
+  wearColours(figure, outfit);
   layer.append(herdLayer, figure);
 
   let at = null; // where the shepherd last stood: { kind, id }
@@ -297,6 +331,14 @@ export function createShepherd({ layer, locate, trail, getIndex, animalGlyph, on
           stepTo(p);
         }
       }
+    },
+
+    /** The hat and clothes (see outfit.js). */
+    setOutfit(next) {
+      outfit = cleanOutfit(next);
+      clear(flip);
+      flip.append(shepherdGlyph(outfit));
+      wearColours(figure, outfit);
     },
 
     /** The herd: [{ id, kind }], oldest first. New animals join beside the shepherd. */

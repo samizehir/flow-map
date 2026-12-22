@@ -1,26 +1,43 @@
 // Pure graph logic: no DOM, so it can be unit-tested in Node.
 
+import { CONNECTION_KINDS, isDirected, normaliseKind } from './connections.js';
+
 /**
- * Indexes articles, flows and references. Flows pointing at unknown articles,
- * and self-loops, are dropped; so are references no listed article cites.
+ * Indexes articles, connections (flows) and references. Connections pointing at
+ * unknown articles, and self-loops, are dropped; so are references no listed
+ * article cites. A critique, comment or building-on runs from parent to child;
+ * related ideas have no direction and are listed under `related` on both sides
+ * (a related pair is kept once, whichever way round it was declared).
  */
 export function buildIndex(articles, flows, sources = [], citations = []) {
   const byId = new Map(articles.map((a) => [a.id, a]));
   const parents = new Map();
   const children = new Map();
+  const related = new Map();
   for (const a of articles) {
     parents.set(a.id, []);
     children.set(a.id, []);
+    related.set(a.id, []);
   }
   const edges = [];
   const seen = new Set();
   for (const f of flows) {
+    const kind = normaliseKind(f.kind);
+    const directed = isDirected(kind);
     const key = `${f.source}>${f.target}`;
-    if (!byId.has(f.source) || !byId.has(f.target) || f.source === f.target || seen.has(key)) continue;
+    const pair = directed ? key : [f.source, f.target].sort().join('~');
+    if (!byId.has(f.source) || !byId.has(f.target) || f.source === f.target || seen.has(key) || seen.has(pair)) continue;
     seen.add(key);
-    parents.get(f.target).push({ id: f.source, note: f.note || null });
-    children.get(f.source).push({ id: f.target, note: f.note || null });
-    edges.push({ source: f.source, target: f.target, note: f.note || null, key });
+    seen.add(pair);
+    const note = f.note || null;
+    if (directed) {
+      parents.get(f.target).push({ id: f.source, note, kind });
+      children.get(f.source).push({ id: f.target, note, kind });
+    } else {
+      related.get(f.target).push({ id: f.source, note, kind });
+      related.get(f.source).push({ id: f.target, note, kind });
+    }
+    edges.push({ source: f.source, target: f.target, note, key, kind, directed });
   }
   // The reference sub-layer: sources, each knowing which articles cite it.
   const cited = new Map(articles.map((a) => [a.id, []]));
@@ -32,8 +49,30 @@ export function buildIndex(articles, flows, sources = [], citations = []) {
     cited.get(c.article).push({ source: c.source, n: c.n });
   }
   const sourcesById = new Map([...allSources].filter(([, src]) => src.citedBy.length));
-  return { byId, parents, children, edges, sources: sourcesById, citations: cited };
+  return { byId, parents, children, related, edges, sources: sourcesById, citations: cited };
 }
+
+/**
+ * The pieces connected to this one, both ways: those that respond to it and
+ * those it responds to. Grouped by kind, in the order of CONNECTION_KINDS.
+ */
+export function readOnEntries(id, index) {
+  const entries = [];
+  const add = (list, direction) => {
+    for (const c of list || []) {
+      const piece = index.byId.get(c.id);
+      if (piece) entries.push({ id: c.id, kind: c.kind, note: c.note, direction, piece });
+    }
+  };
+  add(index.children.get(id), 'response'); // they critique, comment on or build on this piece
+  add(index.parents.get(id), 'responds'); // this piece critiques, comments on or builds on them
+  add(index.related?.get(id), 'related');
+  const rank = (e) => CONNECTION_KINDS.indexOf(e.kind) * 3 + ['response', 'responds', 'related'].indexOf(e.direction);
+  return entries.sort((a, b) => rank(a) - rank(b) || a.piece.title.localeCompare(b.piece.title));
+}
+
+/** Every piece joined to this one, whatever the kind of connection. */
+export const neighbours = (index, id) => [...(index.parents.get(id) || []), ...(index.children.get(id) || []), ...(index.related?.get(id) || [])];
 
 /**
  * Where to draw each reference mark, given the drawn article positions
@@ -101,7 +140,7 @@ export function placeSources(index, pos, { distance = 20, spacing = 13, ringGap 
     // The title occupies a wedge on its side; ties and shared marks occupy their directions.
     const side = p.labelLeft ? Math.PI : 0;
     const taken = p.noLabel ? [] : [side - 0.55, side, side + 0.55];
-    for (const { id } of [...index.parents.get(articleId), ...index.children.get(articleId)]) {
+    for (const { id } of neighbours(index, articleId)) {
       const q = pos.get(id);
       if (q) taken.push(Math.atan2(q.y - p.y, q.x - p.x));
     }
@@ -144,7 +183,7 @@ export function placeSources(index, pos, { distance = 20, spacing = 13, ringGap 
   return out;
 }
 
-export const degree = (index, id) => (index.parents.get(id)?.length || 0) + (index.children.get(id)?.length || 0);
+export const degree = (index, id) => neighbours(index, id).length;
 export const nodeRadius = (deg) => 7 + 2.5 * Math.sqrt(deg);
 
 /**
@@ -176,7 +215,7 @@ export function lineage(index, id, direction) {
 /**
  * The highlight for a selected article: its ancestors and descendants, and
  * which edges carry ideas toward it (upstream) or away from it (downstream).
- * In a cycle an article or edge can be both.
+ * In a cycle an article or edge can be both. Related ideas sit to one side.
  */
 export function highlightFor(index, id) {
   const up = lineage(index, id, 'up');
@@ -185,11 +224,29 @@ export function highlightFor(index, id) {
   const downSet = new Set(down.distance.keys());
   const upEdges = new Set();
   const downEdges = new Set();
+  // Related ideas: joined to the selected piece directly, with no lineage of their own.
+  const relatedSet = new Set((index.related?.get(id) || []).map((r) => r.id));
+  const relatedEdges = new Set();
   for (const e of index.edges) {
+    if (!e.directed) {
+      if (e.source === id || e.target === id) relatedEdges.add(e.key);
+      continue;
+    }
     if (upSet.has(e.source) && (e.target === id || upSet.has(e.target))) upEdges.add(e.key);
     if (downSet.has(e.target) && (e.source === id || downSet.has(e.source))) downEdges.add(e.key);
   }
-  return { selected: id, up: upSet, down: downSet, upEdges, downEdges, upDistance: up.distance, downDistance: down.distance, loops: up.loops };
+  return {
+    selected: id,
+    up: upSet,
+    down: downSet,
+    related: relatedSet,
+    upEdges,
+    downEdges,
+    relatedEdges,
+    upDistance: up.distance,
+    downDistance: down.distance,
+    loops: up.loops,
+  };
 }
 
 const jaccard = (a, b) => {
@@ -207,11 +264,11 @@ const jaccard = (a, b) => {
  * score above zero, so only those are compared.
  */
 export function similarityPairs(index, { threshold = 0.15 } = {}) {
-  const neighbours = new Map();
+  const near = new Map();
   const tags = new Map();
   const byTag = new Map();
   for (const [id, a] of index.byId) {
-    neighbours.set(id, new Set([...index.parents.get(id), ...index.children.get(id)].map((x) => x.id)));
+    near.set(id, new Set(neighbours(index, id).map((x) => x.id)));
     const t = new Set(a.tags || []);
     tags.set(id, t);
     for (const tag of t) {
@@ -223,10 +280,10 @@ export function similarityPairs(index, { threshold = 0.15 } = {}) {
   for (const id of [...index.byId.keys()].sort()) {
     const candidates = new Set();
     for (const tag of tags.get(id)) for (const other of byTag.get(tag)) candidates.add(other);
-    for (const n of neighbours.get(id)) for (const other of neighbours.get(n)) candidates.add(other);
+    for (const n of near.get(id)) for (const other of near.get(n)) candidates.add(other);
     for (const other of [...candidates].sort()) {
-      if (other <= id || neighbours.get(id).has(other)) continue;
-      const s = 0.6 * jaccard(neighbours.get(id), neighbours.get(other)) + 0.4 * jaccard(tags.get(id), tags.get(other));
+      if (other <= id || near.get(id).has(other)) continue;
+      const s = 0.6 * jaccard(near.get(id), near.get(other)) + 0.4 * jaccard(tags.get(id), tags.get(other));
       if (s > threshold) pairs.push({ source: id, target: other, s });
     }
   }

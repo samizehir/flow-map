@@ -6,7 +6,9 @@ import { authorKey, buildIndex, degree, facets, highlightFor, search } from './g
 import { createMap } from './map.js';
 import { renderReader } from './reader.js';
 import { mountArticleForm } from './form.js';
-import { createHerd } from './herd.js';
+import { animalFor, createHerd } from './herd.js';
+import { createShepherdPanel } from './shepherd-panel.js';
+import { createRail } from './rail.js';
 
 const local = storage('localStorage');
 const mobile = window.matchMedia('(max-width: 759px)');
@@ -29,9 +31,7 @@ const els = {
   legendCount: $('#legend-count'),
   themeToggle: $('#theme-toggle'),
   adminLink: $('#admin-link'),
-  herdButton: $('#herd-button'),
-  herdCount: $('#herd-count'),
-  herdPanel: $('#herd-panel'),
+  shepherd: $('#shepherd'),
 };
 
 const state = {
@@ -62,6 +62,8 @@ const map = createMap(els.map, {
   onSourceOpen: (sourceId) => visitSource(sourceId),
   insets: drawerInsets,
 });
+// In place of the article's scrollbar, the shepherd walks down the reading rail.
+const rail = createRail({ drawer: els.drawer, body: els.drawerBody });
 els.drawer.addEventListener(
   'click',
   (e) => {
@@ -94,6 +96,7 @@ function openDrawer(kind) {
   els.drawer.dataset.kind = kind;
   els.drawer.setAttribute('aria-label', kind === 'reader' ? 'Reading panel' : 'Submission form');
   document.body.classList.add('drawer-open');
+  document.body.dataset.drawer = kind;
   syncInsets();
 }
 
@@ -104,11 +107,12 @@ function closeDrawer({ push = true } = {}) {
   els.drawer.hidden = true;
   els.drawer.classList.remove('expanded');
   els.drawerExpand.setAttribute('aria-expanded', 'false');
-  document.body.classList.remove('drawer-open');
+  document.body.classList.remove('drawer-open', 'drawer-expanded');
+  delete document.body.dataset.drawer;
   clear(els.drawerBody);
   map.setState({ selected: null, highlight: null });
-  map.setFlowPopups(null);
   map.follow(false);
+  rail.hide();
   state.reading = null;
   updateLegend();
   syncInsets();
@@ -119,6 +123,7 @@ function closeDrawer({ push = true } = {}) {
 
 // CSS insets track the drawer only (they lift the controls and toasts above it).
 function syncInsets() {
+  document.documentElement.style.setProperty('--top-chrome', `${Math.round(topbar.getBoundingClientRect().bottom)}px`);
   const open = !els.drawer.hidden;
   const bottom = open && mobile.matches ? els.drawer.offsetHeight : 0;
   const right = open && !mobile.matches ? els.drawer.offsetWidth : 0;
@@ -129,6 +134,7 @@ function syncInsets() {
 els.drawerClose.addEventListener('click', () => closeDrawer());
 els.drawerExpand.addEventListener('click', () => {
   const expanded = els.drawer.classList.toggle('expanded');
+  document.body.classList.toggle('drawer-expanded', expanded);
   els.drawerExpand.setAttribute('aria-expanded', String(expanded));
   els.drawerExpand.setAttribute('aria-label', expanded ? 'Shrink panel' : 'Expand panel');
   syncInsets();
@@ -159,7 +165,7 @@ function select(id, { push = true, fly = true, retried = false } = {}) {
   state.reading = { id, title: article.title, progress: 0, done: false, loaded: false };
   map.shepherd.headTo(id);
   map.follow(true);
-  map.setFlowPopups(flowPopups(id, hl));
+  rail.show({ kind: animalFor(id), owned: herd?.hasRead(id) });
   const heading = renderReader(els.drawerBody, {
     article,
     index: state.index,
@@ -168,6 +174,8 @@ function select(id, { push = true, fly = true, retried = false } = {}) {
     onEdit: (a) => openAuthorEdit(a),
     onSourceHover: (sourceId) => map.highlightSource(sourceId),
     onSourceOpen: (sourceId) => visitSource(sourceId),
+    onReadOn: (next) => select(next),
+    isRead: (other) => Boolean(herd?.hasRead(other)),
     onLoaded: () => readingLoaded(id),
   });
   els.drawerBody.scrollTop = 0;
@@ -178,15 +186,7 @@ function select(id, { push = true, fly = true, retried = false } = {}) {
   if (fly) requestAnimationFrame(() => map.flyToReader(id));
 }
 
-// --- reading: the shepherd, the herd and the pop-ups ------------------------------------
-
-/** Prior and onward flows for the map pop-ups. */
-function flowPopups(id, hl) {
-  const entry = (f) => ({ id: f.id, title: state.index.byId.get(f.id).title, note: f.note });
-  const up = state.index.parents.get(id).map(entry);
-  const down = state.index.children.get(id).map(entry);
-  return { anchor: id, up, down, moreUp: hl.up.size - up.length, moreDown: hl.down.size - down.length, loops: hl.loops };
-}
+// --- reading: the shepherd and the herd ----------------------------------------------------
 
 function readingProgress() {
   const el = els.drawerBody;
@@ -200,6 +200,7 @@ function onReadingScroll() {
   if (!r || state.drawer !== 'reader' || !r.loaded) return;
   r.progress = readingProgress();
   map.shepherd.setProgress(r.progress);
+  rail.setProgress(r.progress);
   if (r.progress >= 0.98) reachEnd(r);
 }
 els.drawerBody.addEventListener('scroll', () => requestAnimationFrame(onReadingScroll), { passive: true });
@@ -212,6 +213,7 @@ function readingLoaded(id) {
   // A short piece with nothing to scroll: the shepherd walks the whole way at an easy pace.
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !map.shepherd.walking) {
     map.shepherd.setProgress(1);
+    rail.setProgress(1);
     return reachEnd(r);
   }
   const begin = performance.now();
@@ -219,6 +221,7 @@ function readingLoaded(id) {
     if (state.reading !== r) return;
     const p = Math.min(1, (now - begin) / 1600);
     map.shepherd.setProgress(p);
+    rail.setProgress(p);
     if (p < 1) requestAnimationFrame(step);
     else reachEnd(r);
   };
@@ -230,7 +233,9 @@ function reachEnd(r) {
   r.done = true;
   herd.setAt({ kind: 'article', id: r.id });
   const animal = herd.addRead(r.id);
-  if (animal) notice(`A ${animal.kind} from “${r.title}” joins your herd: ${herd.count} ${herd.count === 1 ? 'animal' : 'animals'}.`);
+  // The +1 at the foot of the rail and the counter on the map light up together.
+  rail.reach({ added: Boolean(animal) });
+  if (animal) panel.celebrate(animal, r.title);
 }
 
 /** Opening a reference: the shepherd goes straight to its village, then on with the reading. */
@@ -246,8 +251,8 @@ function openSubmit({ push = true } = {}) {
   state.selected = null;
   state.reading = null;
   map.setState({ selected: null, highlight: null });
-  map.setFlowPopups(null);
   map.follow(false);
+  rail.hide();
   updateLegend();
   openDrawer('form');
   const heading = mountArticleForm(els.drawerBody, {
@@ -256,6 +261,8 @@ function openSubmit({ push = true } = {}) {
     tagCounts: state.facets.tags,
     config: state.config,
     adminKey: adminKey.get(),
+    shepherd: herd?.account,
+    onSigned: (shepherd) => herd?.adopt(shepherd),
     onCancel: () => closeDrawer(),
     onDone: async (result) => {
       if (result.status !== 'published') return;
@@ -273,6 +280,7 @@ async function openAuthorEdit(article) {
   try {
     const full = await api.article(article.id);
     openDrawer('form');
+    rail.hide();
     const heading = mountArticleForm(els.drawerBody, {
       mode: 'author-edit',
       article: full,
@@ -280,6 +288,7 @@ async function openAuthorEdit(article) {
       tagCounts: state.facets.tags,
       config: state.config,
       adminKey: adminKey.get(),
+      shepherd: herd?.account,
       onCancel: () => select(article.id, { push: false, fly: false }),
       onDone: async (result) => {
         if (result.status === 'withdrawn') {
@@ -520,6 +529,7 @@ document.addEventListener('keydown', (e) => {
     els.search.focus();
   } else if (e.key === 'Escape' && !typing) {
     if (!els.filterPanel.hidden) toggleFilterPanel(false);
+    else if (panel?.open) panel.toggle(false);
     else if (state.drawer) closeDrawer();
   }
 });
@@ -629,124 +639,46 @@ window.__flows = { map, state };
 
 start();
 
-// --- the herd ------------------------------------------------------------------------------
+// --- the shepherd and the herd -----------------------------------------------------------
 
 let herd = null;
+let panel = null;
+
+function wearOutfit() {
+  map.shepherd.setOutfit(herd.outfit);
+  rail.setOutfit(herd.outfit);
+}
 
 function startHerd(config) {
   herd = createHerd({
-    siteSalt: config.siteSalt,
-    onChange: () => {
-      renderHerdButton();
+    onChange: (event) => {
       map.shepherd.setHerd(herd.animals());
-      if (!els.herdPanel.hidden) renderHerdPanel();
+      wearOutfit();
+      panel?.render();
+      if (event?.loggedOut) notice('You’ve been logged out of your shepherd here (it was deleted, or its passphrase changed). Your herd is still in this browser.');
+    },
+  });
+  panel = createShepherdPanel({
+    root: els.shepherd,
+    herd,
+    config,
+    onLogin: () => {
+      if (herd.at && !map.shepherd.placed) map.shepherd.placeAt(herd.at);
+      if (state.reading) rail.show({ kind: animalFor(state.reading.id), owned: herd.hasRead(state.reading.id) });
+    },
+    onLogout: () => {
+      map.shepherd.clear();
+      map.shepherd.setHerd([]);
+    },
+    onReset: () => {
+      map.shepherd.clear();
+      map.shepherd.setHerd([]);
     },
   });
   map.shepherd.setHerd(herd.animals());
+  wearOutfit();
   // Back where the shepherd last stood (shown once the landscape is drawn).
   if (herd.at) map.shepherd.placeAt(herd.at);
-  renderHerdButton();
+  // A logged-in shepherd picks up what they read on their other devices.
+  if (herd.account) herd.refresh();
 }
-
-function renderHerdButton() {
-  const n = herd.count;
-  els.herdCount.textContent = String(n);
-  $('#drawer-herd-count').textContent = String(n);
-  $('#drawer-herd').setAttribute('aria-label', `Your herd: ${n} ${n === 1 ? 'animal' : 'animals'}`);
-  els.herdButton.setAttribute('aria-label', `Your herd: ${n} ${n === 1 ? 'animal' : 'animals'}${herd.linked ? ', linked' : ''}`);
-  els.herdButton.classList.toggle('is-linked', herd.linked);
-}
-
-function renderHerdPanel() {
-  clear(els.herdPanel);
-  const n = herd.count;
-  const status = h('p', { class: 'form-status', role: 'status', 'aria-live': 'polite' });
-  const kinds = herd.animals().reduce((m, a) => ((m[a.kind] = (m[a.kind] || 0) + 1), m), {});
-  const tally = ['sheep', 'cow', 'goat'].filter((k) => kinds[k]).map((k) => `${kinds[k]} ${k === 'sheep' ? 'sheep' : `${k}${kinds[k] === 1 ? '' : 's'}`}`);
-  append(
-    els.herdPanel,
-    h('h2', { text: 'Your herd' }),
-    h('p', { class: 'herd-lede', text: n ? `${n} ${n === 1 ? 'animal' : 'animals'} (${tally.join(', ')}): one for every piece you have read to the end.` : 'Read a piece to the end and an animal joins your shepherd.' }),
-    h('p', { class: 'hint', text: 'Your herd lives in this browser. The site does not see it unless you link it below.' }),
-  );
-  if (herd.linked) {
-    append(
-      els.herdPanel,
-      h('p', { class: 'herd-linked', text: 'Linked: the pieces you have read are kept on the site under your passphrase, so your herd follows you to other devices.' }),
-      h(
-        'div',
-        { class: 'herd-actions' },
-        h('button', { type: 'button', class: 'button small', text: 'Unlink this device', onclick: () => herd.unlink() }),
-        h('button', {
-          type: 'button',
-          class: 'button small danger',
-          text: 'Delete it from the site',
-          onclick: async () => {
-            try {
-              await herd.forgetOnSite();
-              status.textContent = 'Deleted from the site. Your herd is still here, in this browser.';
-            } catch (err) {
-              status.textContent = err.message;
-            }
-          },
-        }),
-      ),
-    );
-  } else if (state.config.signing) {
-    const pass = h('input', { type: 'password', id: 'herd-pass', autocomplete: 'off', spellcheck: 'false' });
-    const form = h(
-      'form',
-      { class: 'herd-link' },
-      h('label', { for: 'herd-pass', text: 'Keep it on other devices' }),
-      h('p', { class: 'hint', text: 'Choose a long passphrase (12+ characters) and enter the same one on your other devices. Your browser sends only a key made from it; the site keeps the list of pieces you have read under that key. Anyone who guesses the passphrase could see the list.' }),
-      h('div', { class: 'herd-row' }, pass, h('button', { type: 'submit', class: 'button small primary', text: 'Link' })),
-    );
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (pass.value.trim().length < 12) {
-        status.textContent = 'Use at least 12 characters.';
-        return;
-      }
-      status.textContent = 'Linking…';
-      try {
-        await herd.link(pass.value);
-        if (herd.at && !map.shepherd.placed) map.shepherd.placeAt(herd.at);
-        status.textContent = '';
-      } catch (err) {
-        status.textContent = err.message;
-      }
-    });
-    append(els.herdPanel, form);
-  }
-  append(
-    els.herdPanel,
-    status,
-    h(
-      'div',
-      { class: 'herd-actions herd-reset' },
-      h('button', {
-        type: 'button',
-        class: 'link-button',
-        text: 'Start a new herd',
-        onclick: () => {
-          if (!window.confirm('Start a new herd? The animals in this browser go, and this device is unlinked.')) return;
-          herd.reset();
-          map.shepherd.clear();
-          map.shepherd.setHerd([]);
-        },
-      }),
-    ),
-  );
-}
-
-function toggleHerdPanel(open = els.herdPanel.hidden) {
-  if (open) renderHerdPanel();
-  els.herdPanel.hidden = !open;
-  els.herdButton.setAttribute('aria-expanded', String(open));
-  if (open) toggleFilterPanel(false);
-}
-els.herdButton.addEventListener('click', () => toggleHerdPanel());
-$('#drawer-herd').addEventListener('click', () => toggleHerdPanel());
-document.addEventListener('pointerdown', (e) => {
-  if (!e.target.closest('#herd-panel, #herd-button, #drawer-herd')) toggleHerdPanel(false);
-});

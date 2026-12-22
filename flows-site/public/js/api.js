@@ -58,10 +58,12 @@ export const api = {
   withdraw: (id, payload, admin) => request('DELETE', `/api/articles/${enc(id)}`, { body: payload, admin }),
   sign: (sigKey) => request('POST', '/api/sign', { body: { sig_key: sigKey } }),
 
-  // A reader's herd, kept on the site only if they link it with a passphrase.
-  herd: {
-    sync: ({ key, read, at }) => request('POST', '/api/herd', { body: { key, read, at } }),
-    forget: ({ key }) => request('DELETE', '/api/herd', { body: { key } }),
+  // Shepherd accounts: a username and passphrase that carry the herd and outfit between devices.
+  account: {
+    register: (body) => request('POST', '/api/account/register', { body }),
+    login: (body) => request('POST', '/api/account/login', { body }),
+    sync: (body) => request('POST', '/api/account/sync', { body }),
+    remove: (body) => request('DELETE', '/api/account', { body }),
   },
 
   admin: {
@@ -77,5 +79,7 @@ export const api = {
     discardRevision: (key, id) => request('POST', `/api/admin/${enc(id)}/revision/discard`, { admin: key }),
     loadSamples: (key) => request('POST', '/api/admin/samples', { admin: key }),
     clearSamples: (key) => request('DELETE', '/api/admin/samples', { admin: key }),
+    accounts: (key) => request('GET', '/api/admin/accounts', { admin: key }),
+    removeAccount: (key, name) => request('DELETE', `/api/admin/accounts/${enc(name)}`, { admin: key }),
   },
 };

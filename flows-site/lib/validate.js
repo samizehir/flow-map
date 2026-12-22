@@ -3,6 +3,7 @@
 
 import { ID_RE } from './http.js';
 import { normaliseSourceUrl } from '../public/js/sources.js';
+import { CONNECTION_KINDS } from '../public/js/connections.js';
 
 export const LIMITS = {
   title: 160,
@@ -61,27 +62,32 @@ export function checkHttpsUrl(raw) {
   return { value: url.href };
 }
 
-function parseFlowList(input, field, errors) {
+/** Connections: [{ id, kind, note }]. A piece listed twice keeps its first row. */
+function parseConnections(input, errors) {
+  const field = 'connections';
   if (input === undefined || input === null) return [];
   if (!Array.isArray(input)) {
-    errors.push({ field, message: 'Must be a list of articles.' });
+    errors.push({ field, message: 'Connections must be a list.' });
     return [];
   }
   const out = [];
   const seen = new Set();
   for (const item of input) {
-    const id = String(item && typeof item === 'object' ? item.id : item || '').toLowerCase();
+    if (!item || typeof item !== 'object') continue;
+    const id = String(item.id || '').toLowerCase();
     if (!ID_RE.test(id)) {
-      errors.push({ field, message: 'One of the linked articles has an invalid id.' });
+      errors.push({ field, message: 'One of the connected pieces has an invalid id.' });
+      continue;
+    }
+    if (!CONNECTION_KINDS.includes(item.kind)) {
+      errors.push({ field, message: 'Choose a type for each connection.' });
       continue;
     }
     if (seen.has(id)) continue;
     seen.add(id);
-    const note = cleanText(item && typeof item === 'object' ? item.note : '');
-    if (note.length > LIMITS.note) {
-      errors.push({ field, message: `Each “how” note must be at most ${LIMITS.note} characters.` });
-    }
-    out.push({ id, note: note || null });
+    const note = cleanText(item.note);
+    if (note.length > LIMITS.note) errors.push({ field, message: `Each note must be at most ${LIMITS.note} characters.` });
+    out.push({ id, kind: item.kind, note: note || null });
   }
   return out;
 }
@@ -167,16 +173,13 @@ export function validateArticle(input, { penName = true, selfId = null } = {}) {
     else if (!TAG_RE.test(tag)) errors.push({ field: 'tags', message: `Tags may use letters, numbers, spaces and hyphens (“${tag}”).` });
   }
 
-  v.builds_on = parseFlowList(input.builds_on, 'builds_on', errors);
-  v.feeds_into = parseFlowList(input.feeds_into, 'feeds_into', errors);
-  if (v.builds_on.length + v.feeds_into.length > LIMITS.flows) {
-    errors.push({ field: 'builds_on', message: `At most ${LIMITS.flows} connections in total.` });
-  }
+  v.connections = parseConnections(input.connections, errors);
+  if (v.connections.length > LIMITS.flows) errors.push({ field: 'connections', message: `At most ${LIMITS.flows} connections.` });
   // Left undefined when the payload has no references field, meaning "leave them as they are".
   v.references = input.references === undefined ? undefined : parseRefList(input.references, errors);
 
-  if (selfId && [...v.builds_on, ...v.feeds_into].some((f) => f.id === selfId)) {
-    errors.push({ field: 'builds_on', message: 'An article cannot flow into itself.' });
+  if (selfId && v.connections.some((c) => c.id === selfId)) {
+    errors.push({ field: 'connections', message: 'A piece can’t be connected to itself.' });
   }
 
   // Report each field once.

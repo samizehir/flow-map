@@ -6,7 +6,9 @@ export async function onRequestGet({ env }) {
   const db = env.DB;
   const pending = await db.prepare("SELECT id FROM articles WHERE status = 'pending' ORDER BY created_at, id").all();
   const revised = await db.prepare('SELECT article_id FROM revisions ORDER BY created_at, article_id').all();
-  const articles = await Promise.all(pending.results.map((r) => getArticle(db, r.id, { status: null })));
+  // The shepherd account that signed each piece, for the admin page (the public article never shows it).
+  const accountOf = async (id) => db.prepare('SELECT account FROM articles WHERE id = ?').bind(id).first('account');
+  const articles = await Promise.all(pending.results.map(async (r) => ({ ...(await getArticle(db, r.id, { status: null })), account: await accountOf(r.id) })));
   const revisions = await Promise.all(
     revised.results.map(async (r) => ({
       revision: await getRevision(db, r.article_id),

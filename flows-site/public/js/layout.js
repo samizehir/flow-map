@@ -1,7 +1,8 @@
 // The force-directed layout ("intelligent rearrangement").
 //
 //   1. repulsion between all nodes
-//   2. springs along flows
+//   2. springs along connections: critiques shortest, then comments, building on,
+//      and related ideas longest (see public/js/connections.js)
 //   3. weaker springs between similar articles (shared neighbours / tags)
 //   4. a gentle push so targets sit right of (or below, on portrait screens) their sources
 //   5. centering and collision
@@ -11,6 +12,7 @@
 
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from '/vendor/d3-force.js';
 import { seedPosition, seededRandom, similarityPairs } from './graph.js';
+import { KINDS } from './connections.js';
 
 function directionForce(links, axis, { strength = 0.05, gap = 50 } = {}) {
   const v = axis === 'x' ? 'vx' : 'vy';
@@ -32,7 +34,7 @@ function directionForce(links, axis, { strength = 0.05, gap = 50 } = {}) {
  */
 export const LAYOUT_DEFAULTS = {
   charge: -180, // repulsion between all nodes
-  flowDistance: 110, // rest length of springs along flows
+  flowDistance: 110, // rest length of springs along flows (scaled per kind of connection)
   similarDistance: 170, // rest length of similarity springs
   similarStrength: 0.3, // multiplied by the similarity score s
   similarThreshold: 0.15,
@@ -49,13 +51,20 @@ export function createSimulation(nodes, index, { portrait = false, ...overrides 
   for (const n of nodes) {
     if (n.x === undefined || n.y === undefined) Object.assign(n, seedPosition(n.id, nodes.length));
   }
-  const flowLinks = index.edges.filter((e) => ids.has(e.source) && ids.has(e.target)).map((e) => ({ source: e.source, target: e.target }));
+  const links = index.edges
+    .filter((e) => ids.has(e.source) && ids.has(e.target))
+    .map((e) => ({ source: e.source, target: e.target, scale: KINDS[e.kind].distance / KINDS.builds_on.distance, directed: e.directed }));
+  const flowLinks = links.filter((l) => l.directed);
+  // d3's default link strength, 1 / min(degree), kept but nudged per kind.
+  const deg = new Map();
+  for (const e of index.edges) for (const end of [e.source, e.target]) deg.set(end, (deg.get(end) || 0) + 1);
+  const degreeOf = (n) => deg.get(typeof n === 'object' ? n.id : n) || 1;
   const similarLinks = similarityPairs(index, { threshold: p.similarThreshold }).filter((p) => ids.has(p.source) && ids.has(p.target));
 
   return forceSimulation(nodes)
     .randomSource(seededRandom(20261126))
     .force('charge', forceManyBody().strength(p.charge).distanceMax(1000))
-    .force('flows', forceLink(flowLinks).id((d) => d.id).distance(p.flowDistance))
+    .force('flows', forceLink(links).id((d) => d.id).distance((l) => p.flowDistance * l.scale).strength((l) => (l.scale < 1 ? 1.4 : l.scale > 1 ? 0.6 : 1) / Math.max(1, Math.min(degreeOf(l.source), degreeOf(l.target)))))
     .force('similar', forceLink(similarLinks).id((d) => d.id).distance(p.similarDistance).strength((l) => p.similarStrength * l.s))
     .force('direction', directionForce(flowLinks, portrait ? 'y' : 'x', { strength: p.direction, gap: p.directionGap }))
     .force('collide', forceCollide((d) => d.r + p.collidePadding).iterations(2))
