@@ -1558,8 +1558,7 @@ input[type='radio'] {
   background: var(--px-low);
 }
 .sp-animal {
-  padding: 2px 6px;
-  background: var(--panel);
+  padding: 2px 0;
   font-family: var(--pixel);
   font-size: 9px;
   font-size-adjust: none;
