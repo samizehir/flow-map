@@ -1103,7 +1103,7 @@ try {
     title: getComputedStyle(document.querySelector('.node.is-read .node-label')).fillOpacity,
     other: getComputedStyle(document.querySelector('.node:not(.is-read) .node-label')).fillOpacity,
   }));
-  check('A piece read to the end is toned down on the map, plateau and title', dulled.plateaus.join() === 'sample0004' && dulled.filter.includes('saturate') && Number(dulled.title) < Number(dulled.other), JSON.stringify(dulled));
+  check('A piece read to the end keeps its plateau colour, and its name fades', dulled.plateaus.join() === 'sample0004' && dulled.filter === 'none' && Number(dulled.title) < Number(dulled.other), JSON.stringify(dulled));
   // The reader's animals carry a thin black outline.
   await dn.click('#shepherd-button');
   check('The herd row has no sentence above it, and its animals are outlined', (await dn.locator('.sp-head p').count()) === 0 && (await dn.$eval('.sp-animal svg', (el) => getComputedStyle(el).filter)).includes('drop-shadow'));
@@ -1112,7 +1112,7 @@ try {
   await dn.click('.look-toggle');
   await dn.waitForURL((u) => u.pathname === '/8bit/');
   await dn.waitForSelector('.node');
-  check('The 8-bit switch opens the 8-bit map, and the read piece is toned down there too', (await dn.locator('.plateau.is-read[data-id="sample0004"]').count()) === 1);
+  check('The 8-bit switch opens the 8-bit map, and the read piece’s name is faded there too', (await dn.locator('.plateau.is-read[data-id="sample0004"]').count()) === 1);
   await dn.goto(BASE + '/a/sample0001');
   await dn.waitForURL((u) => u.pathname === '/8bit/a/sample0001');
   check('…a classic address then opens in 8-bit, on the same piece', (await dn.locator('.reader-title').textContent()) === 'Follow the actors');

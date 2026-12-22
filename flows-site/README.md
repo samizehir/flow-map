@@ -18,7 +18,7 @@ blue, everything downstream orange, related ideas green, and the rest fades.
 - **The map arranges itself, and you can arrange it.** Linked pieces, and pieces that share neighbours and tags, drift together. The layout is the same on every visit and only changes when content does. Only you, the admin, can move pieces by hand (in the **map editor**); pieces you place stay put for everyone.
 - **Themes and their rivers.** You keep a list of themes; writers can pick them as tags. In the map editor you paint a river for a theme, named after it, and pieces with that theme settle in its valley. The map's own rivers can stay or be switched off.
 - **Two looks.** Classic, or 8-bit pixel art; a switch in the top bar flips between them and remembers the choice.
-- **What you've read fades.** Pieces a reader has read to the end are toned down on their map (greyer plateau, fainter title), so what's left to read stands out.
+- **What you've read fades.** On a reader's map, the names of pieces they have read to the end fade (the plateaus keep their colour), so what's left to read stands out.
 - **Day and night by the reader's clock.** Day 07:00–19:00, night otherwise, on the reader's device; the Night/Day button switches until the next change.
 - **Private by design.** No IP addresses, user agents, cookies, analytics or third-party fonts. It works in Tor Browser.
 
@@ -122,7 +122,7 @@ go live at once and the map flies to them.
 
 | Who | Where | What |
 |---|---|---|
-| Readers | `/` | Pan (drag, also over a piece), zoom (wheel, pinch, + / −), fit to screen, search (press `/`), filter by tag or author, click a plateau (or circle) to read. The piece opens on the right two thirds of the screen (a sheet from the bottom on phones). **Key** (bottom left) opens the legend; it starts closed. Pieces you have read to the end are toned down. **Night / Day** switches the colours until the clock next changes them (day is 07:00–19:00 on the reader's device). |
+| Readers | `/` | Pan (drag, also over a piece), zoom (wheel, pinch, + / −), fit to screen, search (press `/`), filter by tag or author, click a plateau (or circle) to read. The piece opens on the right two thirds of the screen (a sheet from the bottom on phones). **Key** (bottom left) opens the legend; it starts closed. The names of pieces you have read to the end fade. **Night / Day** switches the colours until the clock next changes them (day is 07:00–19:00 on the reader's device). |
 | Readers | **Read on** (end of a piece) | The pieces connected to this one, grouped Critique, Comment, Builds on, Related ideas. In each group, pieces responding to this one come before the ones it responds to; each says which way (↳ / ↰), who wrote it and the "how" note. Click one to read it. |
 | Readers | scroll rail (right of a piece) | The reader's shepherd walks down it as they scroll; drag it or click it to jump. The "+1" and animal at the bottom light up on reaching the end, as the map's counter shows "+1". Faster than 333 words a minute, the animal blinks and waits until enough reading time has passed. |
 | Readers | **shepherd panel** (top right of the map) | The username once logged in, and the herd count. Opens to show the herd by kind (each animal "×n"), create a shepherd (username + passphrase, 8+ characters) or log in on another device, choose the hat (straw, felt, flat cap, woolly, none) and the hat, tunic and cloak colours, log out, delete the shepherd, or start a new herd. |

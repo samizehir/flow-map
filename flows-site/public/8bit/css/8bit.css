@@ -1855,3 +1855,11 @@ input[type='radio'] {
 :root[data-theme='dark'] .river-name-text {
   fill: #a8e4fc;
 }
+.lg-read-name {
+  border: 2px solid color-mix(in srgb, var(--px-banner-ink) 40%, transparent);
+  background: var(--px-banner);
+  color: color-mix(in srgb, var(--px-banner-ink) 45%, transparent);
+  font: 11px/1.3 var(--read);
+  font-style: normal;
+  font-size-adjust: none;
+}

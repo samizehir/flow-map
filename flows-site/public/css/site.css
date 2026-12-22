@@ -3903,28 +3903,25 @@ body.is-editing-map .shepherd-panel {
   fill: #a9d8f2;
 }
 
-/* --- pieces the reader has read: toned down, so what's left to read stands out ------- */
-.plateau.is-read {
-  filter: saturate(0.3) brightness(1.03);
-}
-:root[data-theme='dark'] .plateau.is-read {
-  filter: saturate(0.3) brightness(0.82);
-}
+/* --- pieces the reader has read: the name fades, so what's left to read stands out -- */
 .node.is-read .node-label {
-  fill-opacity: 0.5;
+  fill-opacity: 0.45;
 }
 .map.layer-plateau .node.is-read .node-mark {
   stroke-opacity: 0.4;
-}
-.map.layer-network .node.is-read .node-dot,
-.map.layer-network .node.is-read .node-ring {
-  opacity: 0.4;
 }
 .node.is-read:hover .node-label,
 .node.is-read.is-focus .node-label {
   fill-opacity: 1;
 }
-.lg-read {
-  opacity: 0.5;
-  filter: saturate(0.3);
+/* In the key: a faded name on its banner. */
+.lg-read-name {
+  display: inline-block;
+  min-width: 26px;
+  padding: 0 3px;
+  border: 1px solid color-mix(in srgb, var(--pl-banner-line) 40%, transparent);
+  background: var(--pl-banner);
+  color: color-mix(in srgb, currentColor 45%, transparent);
+  font: italic 11px/1.3 var(--serif);
+  text-align: center;
 }
