@@ -6,6 +6,8 @@ import { HttpError, today } from './http.js';
 import { base32, randomId, sha256 } from './crypto.js';
 import { normaliseSourceUrl } from '../public/js/sources.js';
 import { normaliseKind } from '../public/js/connections.js';
+import { countWords } from '../public/js/words.js';
+import { getMap } from './mapdoc.js';
 
 let ready = null;
 
@@ -27,6 +29,7 @@ async function init(env) {
     }
   }
   for (const sql of CLEANUP) await db.prepare(sql).run();
+  await countMissingWords(db);
   if (env.SEED_SAMPLES === 'false') return;
   const seeded = await db.prepare("SELECT value FROM meta WHERE key = 'samples_seeded'").first();
   if (seeded) return;
@@ -34,6 +37,15 @@ async function init(env) {
   // Claim the seeding step atomically so two servers starting at once can't both seed.
   const claim = await db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('samples_seeded', ?)").bind(today()).run();
   if (claim.meta.changes === 1 && existing === 0) await insertSamples(db);
+}
+
+/** Pieces from before word counts were kept (or samples): count them once. */
+async function countMissingWords(db) {
+  for (let round = 0; round < 40; round++) {
+    const { results } = await db.prepare('SELECT id, body FROM articles WHERE words IS NULL LIMIT 250').all();
+    if (!results.length) return;
+    await db.batch(results.map((r) => db.prepare('UPDATE articles SET words = ? WHERE id = ?').bind(countWords(r.body), r.id)));
+  }
 }
 
 const parseJson = (text, fallback) => {
@@ -44,7 +56,7 @@ const parseJson = (text, fallback) => {
   }
 };
 
-const PUBLIC_COLUMNS = 'id, title, pen_name, signature, summary, tags, sample, created_at, updated_at';
+const PUBLIC_COLUMNS = 'id, title, pen_name, signature, summary, tags, sample, created_at, updated_at, words';
 
 function toArticle(row) {
   if (!row) return null;
@@ -80,7 +92,9 @@ export async function getGraph(db) {
         ORDER BY s.id`,
     ),
   ]);
-  return { articles: articles.results.map(toArticle), flows: flows.results, sources: sources.results, citations: citations.results };
+  // The admin's themes, painted rivers and placed pieces travel with the graph.
+  const map = await getMap(db);
+  return { articles: articles.results.map(toArticle), flows: flows.results, sources: sources.results, citations: citations.results, map };
 }
 
 /** An article's references, in citation order. */
@@ -193,8 +207,8 @@ export async function insertArticle(db, a, flows) {
   await db.batch([
     db
       .prepare(
-        `INSERT INTO articles (id, title, pen_name, signature, edit_hash, body, summary, external_url, tags, status, sample, created_at, account)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+        `INSERT INTO articles (id, title, pen_name, signature, edit_hash, body, summary, external_url, tags, status, sample, created_at, account, words)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
       )
       .bind(
         a.id,
@@ -209,6 +223,7 @@ export async function insertArticle(db, a, flows) {
         a.status,
         today(),
         a.account || null,
+        countWords(a.body),
       ),
     ...flowInserts(db, a.id, flows),
     ...citationStatements(db, a.id, a.references || []),
@@ -220,9 +235,9 @@ export function updateStatements(db, id, v, { penName = false, flows = true } = 
   const stmts = [
     db
       .prepare(
-        `UPDATE articles SET title = ?, summary = ?, body = ?, external_url = ?, tags = ?, updated_at = ?${penName ? ', pen_name = ?' : ''} WHERE id = ?`,
+        `UPDATE articles SET title = ?, summary = ?, body = ?, external_url = ?, tags = ?, updated_at = ?, words = ?${penName ? ', pen_name = ?' : ''} WHERE id = ?`,
       )
-      .bind(v.title, v.summary, v.body, v.external_url, JSON.stringify(v.tags), today(), ...(penName ? [v.pen_name] : []), id),
+      .bind(v.title, v.summary, v.body, v.external_url, JSON.stringify(v.tags), today(), countWords(v.body), ...(penName ? [v.pen_name] : []), id),
   ];
   if (flows) stmts.push(...replaceFlows(db, id, v));
   if (v.references !== undefined) stmts.push(...citationStatements(db, id, v.references));
@@ -275,10 +290,10 @@ export async function insertSamples(db) {
     stmts.push(
       db
         .prepare(
-          `INSERT OR IGNORE INTO articles (id, title, pen_name, signature, body, summary, tags, status, sample, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'published', 1, ?)`,
+          `INSERT OR IGNORE INTO articles (id, title, pen_name, signature, body, summary, tags, status, sample, created_at, words)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'published', 1, ?, ?)`,
         )
-        .bind(a.id, a.title, a.pen_name, await sampleSignature(a.pen_name), a.body, a.summary, JSON.stringify(a.tags), a.created_at),
+        .bind(a.id, a.title, a.pen_name, await sampleSignature(a.pen_name), a.body, a.summary, JSON.stringify(a.tags), a.created_at, countWords(a.body)),
     );
   }
   for (const [articleId, refs] of Object.entries(SAMPLE_REFERENCES)) {

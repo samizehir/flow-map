@@ -1,12 +1,13 @@
 // The 8-bit plateau layer: the same landscape as the original (geometry from
-// the shared terrain.js), drawn as pixel art. Plateaus are mesas filled cell
-// by cell with a cliff face along their southern edge; rivers and footpaths
-// sit on the same grid; mountains, villages, bridges and animals are sprites.
+// the shared terrain.js), drawn as pixel art. Plateaus are grassy tops filled
+// cell by cell inside a darker rim; rivers and footpaths sit on the same grid;
+// mountains, villages, bridges and animals are sprites.
 // Colours come from CSS classes (--px-* variables), so night needs no redraw.
 
 import { s, clear } from '/js/dom.js';
-import { degree, hash32 } from '/js/graph.js';
+import { hash32 } from '/js/graph.js';
 import { bridges, herd, plateauRadii, plateauShape, riverOutline, routeRivers, scatterMountains, trailPoints, villageLayout, villageRadius } from '/js/terrain.js';
+import { riverName } from '/js/plateau.js';
 import { G, P, dotsAlong, edgeAndInside, fillPolygon, runsPath, snap, sprite } from './pixels.js';
 
 const f = (n) => Math.round(n * 100) / 100;
@@ -178,38 +179,26 @@ function marching(cells) {
 }
 
 export function createPlateauLayer({ layers }) {
-  const { rivers: riverLayer, ground: groundLayer, mountains: mountainLayer, trails: trailLayer } = layers;
+  const { rivers: riverLayer, ground: groundLayer, mountains: mountainLayer, trails: trailLayer, names: nameLayer = null } = layers;
   let landscape = { plateaus: [], mountains: [], trails: [] };
 
   /** Plateau sizes and outlines, from the drawn positions. Rebuilds each plateau's drawing. */
   function shapePlateaus(nodes, index) {
     clear(groundLayer);
-    const radii = plateauRadii(nodes.map((n) => ({ id: n.id, x: n.px, y: n.py, degree: degree(index, n.id) })));
+    const radii = plateauRadii(nodes.map((n) => ({ id: n.id, x: n.px, y: n.py, words: n.article.words })));
     for (const n of nodes) {
       n.R = radii.get(n.id);
       n.shape = plateauShape(n.id, n.R);
       const sh = n.shape;
       const top = fillPolygon(sh.outline, G);
       const { edge, inside, set } = edgeAndInside(top);
-      const has = (c, r) => set.has(`${c},${r}`);
-      // The cliff: two cells of rock under every cell with open ground below it.
-      const cliff = [];
-      const cliffFoot = [];
+      // A ring just outside, shown when the plateau is selected or lit.
       const ring = new Set();
       for (const key of set) {
         const [c, r] = key.split(',').map(Number);
-        if (!has(c, r + 1)) {
-          cliff.push([c, r + 1]);
-          if (!has(c, r + 2)) cliffFoot.push([c, r + 2]);
-        }
-      }
-      const cliffSet = new Set([...cliff, ...cliffFoot].map(([c, r]) => `${c},${r}`));
-      // A ring just outside, shown when the plateau is selected or lit.
-      for (const key of [...set, ...cliffSet]) {
-        const [c, r] = key.split(',').map(Number);
         for (const [dc, dr] of [[1, 0], [-1, 0], [0, -1], [0, 1]]) {
           const k = `${c + dc},${r + dr}`;
-          if (!set.has(k) && !cliffSet.has(k)) ring.add(k);
+          if (!set.has(k)) ring.add(k);
         }
       }
       // Lighter patches of grass, and tufts picked out in single pixels.
@@ -228,8 +217,6 @@ export function createPlateauLayer({ layers }) {
         'g',
         { class: 'plateau', dataset: { id: n.id } },
         s('path', { class: 'px-ring', d: runsPath([...ring].map((k) => k.split(',').map(Number)), G) }),
-        s('path', { class: 'px-cliff', d: runsPath(cliff, G) }),
-        s('path', { class: 'px-cliff-foot', d: runsPath(cliffFoot, G) }),
         s('path', { class: 'px-grass', d: runsPath(inside, G) }),
         s('path', { class: 'px-grass-2', d: runsPath(patches, G) }),
         s('path', { class: 'px-tuft', d: runsPath(tufts, P) }),
@@ -266,16 +253,19 @@ export function createPlateauLayer({ layers }) {
   /** Rivers along the long valleys, on the ground grid, with twinkling ripples; bridges where paths cross. */
   let rivers = [];
   let crossings = [];
-  function drawRivers(nodes, edges, villages) {
+  function drawRivers(nodes, edges, villages, { painted = [], auto = true } = {}) {
     clear(riverLayer);
-    rivers = routeRivers({ plateaus: nodes.map((n) => ({ id: n.id, x: n.px, y: n.py, shape: n.shape })), villages });
+    if (nameLayer) clear(nameLayer);
+    const own = auto ? routeRivers({ plateaus: nodes.map((n) => ({ id: n.id, x: n.px, y: n.py, shape: n.shape })), villages }) : [];
+    rivers = [...own, ...painted];
     rivers.forEach((river) => {
       const { edge, inside } = edgeAndInside(fillPolygon(riverOutline(river), G));
       const ripples = marching(dotsAlong(river.points, G * 3, G));
+      if (river.painted && nameLayer) nameLayer.append(riverName(river));
       riverLayer.append(
         s(
           'g',
-          { class: 'river' },
+          { class: ['river', river.painted && 'is-painted'], dataset: river.painted ? { river: river.id } : {} },
           s('path', { class: 'px-water-bank', d: runsPath(edge, G) }),
           s('path', { class: 'px-water', d: runsPath(inside, G) }),
           ripples.map((group, k) => s('path', { class: `px-ripple px-march-${k}`, d: runsPath(group, G) })),
@@ -304,7 +294,7 @@ export function createPlateauLayer({ layers }) {
     clear(mountainLayer);
     const plateaus = nodes.map((n) => ({ id: n.id, x: n.px, y: n.py, shape: n.shape }));
     const valleys = edges.map((e) => ({ points: e.trailPoints, half: 14 }));
-    for (const r of rivers) valleys.push({ points: r.points, half: Math.max(...r.widths) / 2 + 12 });
+    for (const r of rivers) valleys.push({ points: r.points, half: Math.max(...r.widths) / 2 + (r.painted ? 34 : 12) });
     const mountains = scatterMountains({ plateaus, valleys, villages });
     for (const m of mountains) mountainLayer.append(mountainGlyph(m));
     landscape = {

@@ -81,5 +81,7 @@ export const api = {
     clearSamples: (key) => request('DELETE', '/api/admin/samples', { admin: key }),
     accounts: (key) => request('GET', '/api/admin/accounts', { admin: key }),
     removeAccount: (key, name) => request('DELETE', `/api/admin/accounts/${enc(name)}`, { admin: key }),
+    map: (key) => request('GET', '/api/admin/map', { admin: key }),
+    saveMap: (key, doc) => request('PUT', '/api/admin/map', { body: doc, admin: key }),
   },
 };

@@ -54,6 +54,14 @@ export function createHerd({ onChange = () => {} } = {}) {
   const save = () => local.set(HERD, JSON.stringify(data));
   const saveAccount = () => (account ? local.set(ACCOUNT, JSON.stringify(account)) : local.remove(ACCOUNT));
 
+  // Another tab logged in or out, or added an animal: show the same here.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== HERD && e.key !== ACCOUNT && e.key !== null) return;
+    data = parseHerd(local.get(HERD)) || fresh();
+    account = parseAccount(local.get(ACCOUNT));
+    onChange({});
+  });
+
   /** Takes the account as the site has it: everything read on any device, and its outfit. */
   function take(remote, { outfit = !outfitDirty } = {}) {
     const seen = new Set(data.read);
@@ -163,6 +171,7 @@ export function createHerd({ onChange = () => {} } = {}) {
       account = { username: shepherd.username, signature: shepherd.signature || '', key: shepherd.key };
       saveAccount();
       outfitDirty = true; // the account is new or was just matched: send this browser's outfit and herd
+      onChange({}); // the shepherd button now shows the username
       syncNow();
     },
 

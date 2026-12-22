@@ -3,7 +3,7 @@
 // colours come from CSS variables (--pl-*), so the night palette needs no redraw.
 
 import { s, clear } from './dom.js';
-import { degree, hash32 } from './graph.js';
+import { hash32 } from './graph.js';
 import { bridges, closedPath, herd, openPath, plateauRadii, plateauShape, riverOutline, routeRivers, scatterMountains, trailPoints, villageLayout, villageRadius } from './terrain.js';
 
 const f = (n) => Math.round(n * 10) / 10;
@@ -131,16 +131,37 @@ function mountainGlyph(m) {
   );
 }
 
+/**
+ * A painted river's name, its theme, lettered along the water the way rivers
+ * are named on old maps. The lettering reads left to right whichever way the
+ * river was painted.
+ */
+export function riverName(river) {
+  const pts = river.points[0].x <= river.points.at(-1).x ? river.points : [...river.points].reverse();
+  const id = `river-name-${river.id}`;
+  const length = pts.reduce((sum, q, i) => (i ? sum + Math.hypot(q.x - pts[i - 1].x, q.y - pts[i - 1].y) : 0), 0);
+  // Repeat the name along long rivers, so it is never far off screen.
+  const marks = Math.max(1, Math.min(4, Math.floor(length / 420)));
+  return s(
+    'g',
+    { class: 'river-name', dataset: { river: river.id } },
+    s('path', { id, class: 'river-name-path', d: openPath(pts.map((q) => ({ x: q.x, y: q.y - Math.max(...river.widths) / 2 - 4 }))) }),
+    Array.from({ length: marks }, (_, i) =>
+      s('text', { class: 'river-name-text' }, s('textPath', { href: `#${id}`, startOffset: `${((i + 0.5) / marks) * 100}%`, 'text-anchor': 'middle' }, river.name)),
+    ),
+  );
+}
+
 // ---------------------------------------------------------------- the layer
 
 export function createPlateauLayer({ layers }) {
-  const { rivers: riverLayer, ground: groundLayer, mountains: mountainLayer, trails: trailLayer } = layers;
+  const { rivers: riverLayer, ground: groundLayer, mountains: mountainLayer, trails: trailLayer, names: nameLayer = null } = layers;
   let landscape = { plateaus: [], mountains: [], trails: [] };
 
   /** Plateau sizes and outlines, from the drawn positions. Rebuilds each plateau's drawing. */
   function shapePlateaus(nodes, index) {
     clear(groundLayer);
-    const radii = plateauRadii(nodes.map((n) => ({ id: n.id, x: n.px, y: n.py, degree: degree(index, n.id) })));
+    const radii = plateauRadii(nodes.map((n) => ({ id: n.id, x: n.px, y: n.py, words: n.article.words })));
     for (const n of nodes) {
       n.R = radii.get(n.id);
       n.shape = plateauShape(n.id, n.R);
@@ -198,17 +219,24 @@ export function createPlateauLayer({ layers }) {
 
   /**
    * Rivers along the long valleys between the plateaus, edge to edge, never up
-   * on a plateau; a little bridge wherever a footpath crosses one.
+   * on a plateau (unless the admin turned them off), and the rivers the admin
+   * painted, each named after its theme; a little bridge wherever a footpath
+   * crosses one. painted: [{ id, name, points, widths }] in drawn coordinates.
    */
   let rivers = [];
   let crossings = [];
-  function drawRivers(nodes, edges, villages) {
+  function drawRivers(nodes, edges, villages, { painted = [], auto = true } = {}) {
     clear(riverLayer);
-    rivers = routeRivers({ plateaus: nodes.map((n) => ({ id: n.id, x: n.px, y: n.py, shape: n.shape })), villages });
+    if (nameLayer) clear(nameLayer);
+    const own = auto ? routeRivers({ plateaus: nodes.map((n) => ({ id: n.id, x: n.px, y: n.py, shape: n.shape })), villages }) : [];
+    rivers = [...own, ...painted];
     rivers.forEach((river, i) => {
       const ripples = s('path', { class: 'river-ripples', d: openPath(river.points) });
       ripples.style.animationDelay = `${-i * 1.3}s`;
-      riverLayer.append(s('g', { class: 'river' }, s('path', { class: 'river-water', d: closedPath(riverOutline(river)) }), ripples));
+      riverLayer.append(
+        s('g', { class: ['river', river.painted && 'is-painted'], dataset: river.painted ? { river: river.id } : {} }, s('path', { class: 'river-water', d: closedPath(riverOutline(river)) }), ripples),
+      );
+      if (river.painted && nameLayer) nameLayer.append(riverName(river));
     });
     crossings = bridges(
       edges.map((e) => ({ key: e.key, points: e.trailPoints })),
@@ -241,8 +269,8 @@ export function createPlateauLayer({ layers }) {
     clear(mountainLayer);
     const plateaus = nodes.map((n) => ({ id: n.id, x: n.px, y: n.py, shape: n.shape }));
     const valleys = edges.map((e) => ({ points: e.trailPoints, half: 14 }));
-    // Rivers carve their own valleys through the ranges.
-    for (const r of rivers) valleys.push({ points: r.points, half: Math.max(...r.widths) / 2 + 12 });
+    // Rivers carve their own valleys through the ranges; a theme's river, a broad one.
+    for (const r of rivers) valleys.push({ points: r.points, half: Math.max(...r.widths) / 2 + (r.painted ? 34 : 12) });
     const mountains = scatterMountains({ plateaus, valleys, villages });
     for (const m of mountains) mountainLayer.append(mountainGlyph(m));
     landscape = {

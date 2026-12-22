@@ -1,18 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildIndex, degree } from '../public/js/graph.js';
-import { bridges, herd, plateauRadii, plateauShape, rimDistance, riverOutline, routeRivers, RIVER, scatterMountains, trailPoints, villageLayout, villageRadius, closedPath, openPath } from '../public/js/terrain.js';
+import { buildIndex } from '../public/js/graph.js';
+import { bridges, herd, plateauRadii, plateauRoom, plateauShape, wantedRadius, rimDistance, riverOutline, routeRivers, RIVER, scatterMountains, trailPoints, villageLayout, villageRadius, closedPath, openPath } from '../public/js/terrain.js';
 import { SAMPLE_ARTICLES, SAMPLE_FLOWS } from '../lib/samples.js';
+import { countWords } from '../public/js/words.js';
 
 const index = buildIndex(
-  SAMPLE_ARTICLES.map(({ id, title, tags }) => ({ id, title, tags })),
+  SAMPLE_ARTICLES.map(({ id, title, tags, body }) => ({ id, title, tags, words: countWords(body) })),
   SAMPLE_FLOWS.map(([source, target]) => ({ source, target })),
 );
 
 // A stand-in for the drawn layout: the sample pieces on a loose grid.
 function landscape() {
   const ids = [...index.byId.keys()].sort();
-  const nodes = ids.map((id, i) => ({ id, x: (i % 4) * 150 + (Math.floor(i / 4) % 2) * 30, y: Math.floor(i / 4) * 135, degree: degree(index, id) }));
+  const nodes = ids.map((id, i) => ({ id, x: (i % 4) * 150 + (Math.floor(i / 4) % 2) * 30, y: Math.floor(i / 4) * 135, words: index.byId.get(id).words }));
   const radii = plateauRadii(nodes);
   const plateaus = nodes.map((n) => ({ id: n.id, x: n.x, y: n.y, shape: plateauShape(n.id, radii.get(n.id)) }));
   const byId = new Map(plateaus.map((p) => [p.id, p]));
@@ -22,7 +23,7 @@ function landscape() {
   return { nodes, plateaus, byId, trails, rivers, valleys };
 }
 
-test('plateaus grow with links and never reach a neighbour', () => {
+test('plateaus grow with word count and never reach a neighbour', () => {
   const { nodes, plateaus } = landscape();
   const sizes = new Map(plateaus.map((p) => [p.id, p.shape.R]));
   for (const a of plateaus)
@@ -30,13 +31,36 @@ test('plateaus grow with links and never reach a neighbour', () => {
       if (a === b) continue;
       assert.ok(a.shape.R * 1.28 + b.shape.R * 1.28 < Math.hypot(a.x - b.x, a.y - b.y), `${a.id} and ${b.id} overlap`);
     }
-  // With room to spare, more links means a bigger plateau.
+  // With room to spare, more words means a bigger plateau: area grows with the word count.
   const roomy = plateauRadii([
-    { id: 'a', x: 0, y: 0, degree: 0 },
-    { id: 'b', x: 1000, y: 0, degree: 6 },
+    { id: 'a', x: 0, y: 0, words: 100 },
+    { id: 'b', x: 2000, y: 0, words: 2500 },
+    { id: 'c', x: 4000, y: 0, words: 0 },
   ]);
-  assert.ok(roomy.get('b') > roomy.get('a'));
+  assert.ok(roomy.get('b') > roomy.get('a') && roomy.get('a') > roomy.get('c'));
+  assert.equal(roomy.get('b'), wantedRadius(2500));
   assert.equal(nodes.length, sizes.size);
+  // Neighbours placed room(a) + room(b) apart both reach full size.
+  const d = plateauRoom(300) + plateauRoom(5000);
+  const pair = plateauRadii([
+    { id: 'x', x: 0, y: 0, words: 300 },
+    { id: 'y', x: d, y: 0, words: 5000 },
+  ]);
+  assert.ok(Math.abs(pair.get('x') - wantedRadius(300)) < 1e-9 && Math.abs(pair.get('y') - wantedRadius(5000)) < 1e-9);
+  // Too close: they share the gap in proportion, still clear of each other.
+  const tight = plateauRadii([
+    { id: 'x', x: 0, y: 0, words: 300 },
+    { id: 'y', x: 100, y: 0, words: 5000 },
+  ]);
+  assert.ok(tight.get('y') > tight.get('x') && (tight.get('x') + tight.get('y')) * 1.28 < 100);
+});
+
+test('words are counted the same on the server and in the reader', () => {
+  assert.equal(countWords('Hello, world. It’s a well-known [link text](https://example.com/a-b-c) [1].'), 7);
+  assert.equal(countWords('## A heading\n\n- one\n- two\n\n> quoted *words* here'), 7);
+  assert.equal(countWords(''), 0);
+  assert.equal(countWords('See https://example.com/long/address for more'), 4);
+  assert.equal(countWords('漢字かな'), 4);
 });
 
 test('plateau outlines sprawl within 0.72R..1.28R and are the same every time', () => {
@@ -170,4 +194,21 @@ test('herds: two to seven animals, off the name banner and not on top of each ot
     for (let i = 0; i < animals.length; i++)
       for (let j = i + 1; j < animals.length; j++) assert.ok(Math.hypot(animals[i].x - animals[j].x, animals[i].y - animals[j].y) >= 9);
   }
+});
+
+test('a painted river is smoothed, evenly spaced, and widens towards its mouth', async () => {
+  const { paintedRiver, nearestOnPath, simplifyPath } = await import('../public/js/terrain.js');
+  const stroke = [];
+  for (let x = 0; x <= 300; x += 2) stroke.push({ x, y: 40 * Math.sin(x / 50) + (x % 4 ? 0.8 : -0.8) });
+  assert.ok(simplifyPath(stroke).length < stroke.length / 3, 'jitter is dropped');
+  const river = paintedRiver(stroke);
+  assert.equal(river.points.length, river.widths.length);
+  for (let i = 1; i < river.points.length - 1; i++) {
+    const gap = Math.hypot(river.points[i].x - river.points[i - 1].x, river.points[i].y - river.points[i - 1].y);
+    assert.ok(gap > 5.5 && gap < 6.5, `gap ${gap}`);
+  }
+  assert.ok(river.widths[0] < river.widths.at(-1));
+  assert.deepEqual(river.points[0], stroke[0]);
+  const near = nearestOnPath([{ x: 0, y: 0 }, { x: 100, y: 0 }], 40, 30);
+  assert.deepEqual(near, { x: 40, y: 0, d: 30 });
 });

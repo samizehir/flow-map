@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS articles (
   sample       INTEGER NOT NULL DEFAULT 0,      -- 1 for the shipped sample articles
   created_at   TEXT NOT NULL,                   -- YYYY-MM-DD
   updated_at   TEXT,                            -- YYYY-MM-DD of the last approved edit
-  account      TEXT                             -- the shepherd account that signed it (accounts.id), if any
+  account      TEXT,                            -- the shepherd account that signed it (accounts.id), if any
+  words        INTEGER                          -- words in the body (sizes its plateau); see public/js/words.js
 );
 
 CREATE INDEX IF NOT EXISTS articles_status ON articles (status);

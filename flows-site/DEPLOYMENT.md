@@ -27,6 +27,13 @@ linking works against the live database.
 2. **Try a submission** from a phone or laptop at `/submit`, to check the real
    Turnstile check passes. A Claude session can't reach `challenges.cloudflare.com`.
 3. On `/admin`, approve the test submission, then **Remove sample articles** when you're ready.
+4. When you like, add **themes** under `/admin` → **Map**, then **Edit the map** to
+   paint their rivers and place pieces by hand. For a site with painted rivers only,
+   untick "the map's own rivers too" there.
+
+The database changes for word counts and the map document need no action: the
+first request after a deploy adds the `words` column and counts the words of
+existing pieces, and the map document is created on the first save.
 
 ## How it was done (for next time)
 

@@ -5,7 +5,9 @@
 //      and related ideas longest (see public/js/connections.js)
 //   3. weaker springs between similar articles (shared neighbours / tags)
 //   4. a gentle push so targets sit right of (or below, on portrait screens) their sources
-//   5. centering and collision
+//   5. centering and collision (each piece keeps the room its plateau needs)
+//   6. the admin's painted rivers: pieces with a river's theme settle in its valley;
+//      pieces the admin placed by hand stay put
 //
 // Starting positions come from a hash of each id and the random source is
 // seeded, so the same content always settles into the same map.
@@ -13,6 +15,48 @@
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from '/vendor/d3-force.js';
 import { seedPosition, seededRandom, similarityPairs } from './graph.js';
 import { KINDS } from './connections.js';
+import { nearestOnPath } from './terrain.js';
+
+/**
+ * The admin's painted rivers: a piece with a river's theme among its tags is
+ * drawn to that river's valley, settling beside it (not on it); every other
+ * piece keeps off the water. rivers: [{ theme, points: [{x, y}] }] in layout
+ * coordinates; node.themes: the theme names among the piece's tags.
+ * Pieces the admin placed by hand (fx / fy set) don't move.
+ */
+function valleyForce(nodes, rivers, { strength = 0.06 } = {}) {
+  if (!rivers.length) return () => {};
+  const byTheme = new Map(rivers.map((r) => [r.theme, r.points]));
+  return (alpha) => {
+    for (const n of nodes) {
+      if (n.fx != null) continue;
+      // Beside the water: the plateau's edge, and a little valley floor.
+      const beside = (n.room || 40) * 0.72 * 1.28 + 14;
+      let home = null;
+      for (const t of n.themes || []) {
+        const pts = byTheme.get(t);
+        if (!pts) continue;
+        const q = nearestOnPath(pts, n.x, n.y);
+        if (!home || q.d < home.d) home = q;
+      }
+      if (home) {
+        const d = home.d || 1e-6;
+        const k = ((d - beside) / d) * strength * alpha;
+        n.vx -= (n.x - home.x) * k;
+        n.vy -= (n.y - home.y) * k;
+      }
+      // Off the water, firmly: like collision, this doesn't weaken as the layout cools.
+      for (const r of rivers) {
+        const q = nearestOnPath(r.points, n.x, n.y);
+        if (q.d >= beside) continue;
+        const d = q.d || 1e-6;
+        const k = ((beside - d) / d) * 0.5;
+        n.vx += (n.x - q.x) * k;
+        n.vy += (n.y - q.y) * k;
+      }
+    }
+  };
+}
 
 function directionForce(links, axis, { strength = 0.05, gap = 50 } = {}) {
   const v = axis === 'x' ? 'vx' : 'vy';
@@ -29,7 +73,7 @@ function directionForce(links, axis, { strength = 0.05, gap = 50 } = {}) {
 }
 
 /**
- * Builds a simulation over `nodes` (objects with id, r; x/y reused when present).
+ * Builds a simulation over `nodes` (objects with id, r, room; x/y reused when present).
  * Returns the d3 simulation, already stopped.
  */
 export const LAYOUT_DEFAULTS = {
@@ -45,7 +89,7 @@ export const LAYOUT_DEFAULTS = {
   collidePadding: 10,
 };
 
-export function createSimulation(nodes, index, { portrait = false, ...overrides } = {}) {
+export function createSimulation(nodes, index, { portrait = false, rivers = [], ...overrides } = {}) {
   const p = { ...LAYOUT_DEFAULTS, ...overrides };
   const ids = new Set(nodes.map((n) => n.id));
   for (const n of nodes) {
@@ -67,7 +111,9 @@ export function createSimulation(nodes, index, { portrait = false, ...overrides 
     .force('flows', forceLink(links).id((d) => d.id).distance((l) => p.flowDistance * l.scale).strength((l) => (l.scale < 1 ? 1.4 : l.scale > 1 ? 0.6 : 1) / Math.max(1, Math.min(degreeOf(l.source), degreeOf(l.target)))))
     .force('similar', forceLink(similarLinks).id((d) => d.id).distance(p.similarDistance).strength((l) => p.similarStrength * l.s))
     .force('direction', directionForce(flowLinks, portrait ? 'y' : 'x', { strength: p.direction, gap: p.directionGap }))
-    .force('collide', forceCollide((d) => d.r + p.collidePadding).iterations(2))
+    .force('valleys', valleyForce(nodes, rivers))
+    // Each piece keeps the room its plateau needs (longer pieces, bigger plateaus).
+    .force('collide', forceCollide((d) => Math.max(d.r + p.collidePadding, d.room || 0)).iterations(2))
     .force('x', forceX(0).strength(p.gravity * Math.sqrt(Math.max(1, 1 / p.aspect))))
     .force('y', forceY(0).strength(p.gravity * Math.sqrt(Math.max(1, p.aspect))))
     .stop();

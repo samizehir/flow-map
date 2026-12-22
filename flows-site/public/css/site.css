@@ -902,15 +902,56 @@ select {
   border: 1px solid var(--rule-strong);
   pointer-events: none;
 }
+/* The key opens and closes from its title; it starts closed. */
 .legend-title {
-  margin-bottom: 2px;
-  padding-bottom: 3px;
-  border-bottom: 1px solid var(--rule-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   font-size: 10.5px;
   color: var(--ink-3);
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.legend-title::after {
+  content: '▸';
+  font-size: 11px;
+  letter-spacing: 0;
+}
+.legend-title[aria-expanded='true'] {
+  margin-bottom: 2px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--rule-strong);
+}
+.legend-title[aria-expanded='true']::after {
+  content: '▾';
+}
+.legend-title:hover {
+  color: var(--ink);
+}
+.legend-body {
+  display: grid;
+  grid-template-columns: auto;
+  gap: 3px;
+}
+.legend-body[hidden] {
+  display: none;
+}
+.legend:not(.is-open) {
+  min-width: 0;
+  padding-top: 3px;
+  padding-bottom: 3px;
 }
 .legend-item {
   display: inline-flex;
@@ -3359,6 +3400,33 @@ select {
   color: var(--ink-2);
   font-size: 14.5px;
 }
+/* The herd by animal: a picture of each kind, then how many. */
+.sp-herd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  list-style: none;
+  border: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--pl-low) 40%, var(--panel));
+}
+.sp-animal {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 500 15px var(--mono);
+  color: var(--ink);
+}
+.sp-animal svg {
+  overflow: visible;
+}
+.sp-animal.is-none {
+  opacity: 0.4;
+}
+.sp-animal.is-none svg {
+  filter: grayscale(1);
+}
 .shepherd-card h3 {
   margin: 14px 0 6px;
   font: 500 12.5px var(--mono);
@@ -3564,6 +3632,18 @@ select {
   border-style: solid;
   color: var(--ok);
 }
+/* At the end too fast: the animal waits, breathing, until the reading time catches up. */
+.rail-goal.is-waiting:not(.is-reached) {
+  border-style: solid;
+  border-color: var(--down);
+  color: var(--down);
+  animation: goal-wait 2s ease-in-out infinite;
+}
+@keyframes goal-wait {
+  50% {
+    opacity: 0.55;
+  }
+}
 @keyframes goal-pop {
   30% {
     transform: scale(1.25);
@@ -3572,6 +3652,7 @@ select {
 @media (prefers-reduced-motion: reduce) {
   .shepherd-chip.is-plus,
   .rail-goal.is-reached,
+  .rail-goal.is-waiting,
   .read-rail.is-walking .rail-thumb .shepherd-body {
     animation: none;
   }
@@ -3620,4 +3701,201 @@ code.passphrase {
   background: var(--paper);
   font: 13px var(--mono);
   user-select: all;
+}
+
+/* --- the admin's painted rivers and their names ------------------------------------ */
+.map.layer-network .river-names {
+  display: none;
+}
+.river-name-path {
+  fill: none;
+  stroke: none;
+}
+/* Lettered along the water in italic capitals, the way old maps name rivers. */
+.river-name-text {
+  font: italic 600 calc(15px / var(--k)) / 1 var(--serif);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  fill: var(--pl-water-bank);
+  stroke: var(--pl-hill);
+  stroke-width: calc(3.5px / var(--k));
+  stroke-linejoin: round;
+  paint-order: stroke;
+  pointer-events: none;
+}
+.paint-stroke {
+  fill: none;
+  stroke: var(--pl-water-bank);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-opacity: 0.6;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+/* --- the map editor (admin only, /?edit) ------------------------------------------ */
+.map.is-editing.tool-paint {
+  cursor: crosshair;
+}
+.map.is-editing.tool-move .node,
+.map.is-editing.tool-move .node * {
+  cursor: move;
+}
+.map.is-editing.tool-erase .river.is-painted {
+  cursor: pointer;
+}
+.map.is-editing.tool-erase .river.is-painted:hover .river-water {
+  fill: var(--down, #c0392b);
+  fill-opacity: 0.55;
+}
+.map.is-editing.tool-move .node.is-pinned .node-mark,
+.map.is-editing.tool-move .node.is-pinned .node-dot {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.map-editor {
+  position: fixed;
+  z-index: 25;
+  top: calc(var(--gutter) + 56px);
+  right: var(--gutter);
+  width: min(320px, calc(100vw - 2 * var(--gutter)));
+  max-height: calc(100vh - var(--gutter) * 2 - 72px);
+  overflow: auto;
+  padding: 12px 14px 14px;
+  background: var(--panel);
+  border: 1px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--rule-strong);
+  font: 13px/1.45 var(--sans);
+  color: var(--ink);
+}
+.map-editor h2 {
+  margin: 0 0 8px;
+  font: 600 12px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.me-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.me-tool {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 2px 9px;
+  border: 1px solid var(--rule-strong);
+  font: 12px var(--mono);
+  cursor: pointer;
+}
+.me-tool input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.me-tool.is-on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.me-tool:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.map-editor .hint {
+  margin: 4px 0 8px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.me-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 6px 0;
+}
+.me-row select,
+.me-row input[type='text'] {
+  flex: 1 1 140px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+  color: var(--ink);
+  font: 13px var(--mono);
+}
+.me-check {
+  font-size: 12.5px;
+}
+.me-count {
+  font: 12px var(--mono);
+  color: var(--ink-2);
+}
+.me-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.map-editor .form-status {
+  margin: 8px 0 4px;
+  font: 12px var(--mono);
+  color: var(--ink-2);
+}
+body.is-editing-map .shepherd-panel {
+  display: none;
+}
+
+/* --- themes in the submit form and on the admin page --------------------------------- */
+.theme-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 10px;
+}
+.theme-picker-label {
+  font: 11.5px var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.theme-chip::before {
+  content: '≈';
+  margin-right: 6px;
+  color: var(--pl-water-bank);
+}
+.theme-chip[aria-pressed='true']::before {
+  color: inherit;
+}
+.map-admin h3 {
+  margin: 16px 0 6px;
+  font: 600 12px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.theme-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.theme-add input {
+  flex: 0 1 240px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+  color: var(--ink);
+  font: 13px var(--mono);
+}
+.inline-check {
+  white-space: nowrap;
+}
+:root[data-theme='dark'] .river-name-text {
+  fill: #a9d8f2;
 }

@@ -11,11 +11,13 @@ blue, everything downstream orange, related ideas green, and the rest fades.
 - **Authors can edit or withdraw** their own pieces with that passphrase, or while logged in as their shepherd. Edits are approved before they go live. Passphrases are stored encrypted and you, the admin, can read them (to help people who lose theirs); the About page says so.
 - **Four kinds of connection.** A piece can be a *critique* of another, a *comment* on it, *build on* it (all three drawn with an arrow from the earlier piece), or share *related ideas* (a line, no arrow). Critiques sit closest to their piece on the map, related ideas furthest away.
 - **Full text, a link out, or both.** A piece can live here, or be a summary pointing to Substack or a blog.
-- **Two ways to see the same map.** The **Plateau** layer (what newcomers see) draws it as a landscape: every piece a green plateau with grazing animals, every flow a footpath along the valleys, every reference a village, rivers down the long valleys and mountains filling the gaps. The **Network** layer draws the same pieces and flows as circles and arrows. A switch in the corner flips between them; each visitor's choice is remembered in their browser.
-- **You are the shepherd.** On the plateau map each reader is a shepherd who walks the footpaths towards the piece they are reading, as far as they have scrolled through it; the same shepherd walks down the article's scroll rail towards a "+1" at the bottom. Every piece read to the end adds a sheep, cow or goat to their herd, and the counter on the map lights up with "+1". The shepherd panel (top right) shows the herd and dresses the shepherd (hat and colours). The herd is kept in the browser; readers who create a shepherd (username + passphrase) can log in on any device and bring their herd and outfit with them.
+- **Two ways to see the same map.** The **Plateau** layer (what newcomers see) draws it as a landscape: every piece a green plateau with grazing animals, every flow a footpath along the valleys, every reference a village, rivers down the long valleys and mountains filling the gaps. A plateau's size follows the length of its piece (its word count). The **Network** layer draws the same pieces and flows as circles and arrows. A switch in the corner flips between them; each visitor's choice is remembered in their browser.
+- **You are the shepherd.** On the plateau map each reader is a shepherd who walks the footpaths towards the piece they are reading, as far as they have scrolled through it; the same shepherd walks down the article's scroll rail towards a "+1" at the bottom. Every piece read to the end at a reading pace (under 333 words a minute) adds a sheep, cow or goat to their herd, and the counter on the map lights up with "+1". The shepherd panel (top right, showing the username once logged in) shows the herd as each kind of animal "×n" and dresses the shepherd (hat and colours). The herd is kept in the browser; readers who create a shepherd (username + passphrase) can log in on any device and bring their herd and outfit with them.
 - **Reading beside the map.** A piece opens across two thirds of the screen; the third left over keeps the map, following the shepherd. After the piece and its references, **Read on** lists the pieces connected to it, both ways, in order: critiques, comments, building on, related ideas.
 - **References as a quiet sub-layer.** The sources a piece cites (web pages, PDFs, DOIs) appear as small marks beside it, with dotted ties. Hover one to see it and open it; `[1]`-style citations in the text link straight to them. A source cited by several pieces is one shared mark between them.
-- **The map arranges itself.** Linked pieces, and pieces that share neighbours and tags, drift together. The layout is the same on every visit and only changes when content does.
+- **The map arranges itself, and you can arrange it.** Linked pieces, and pieces that share neighbours and tags, drift together. The layout is the same on every visit and only changes when content does. Only you, the admin, can move pieces by hand (in the **map editor**); pieces you place stay put for everyone.
+- **Themes and their rivers.** You keep a list of themes; writers can pick them as tags. In the map editor you paint a river for a theme, named after it, and pieces with that theme settle in its valley. The map's own rivers can stay or be switched off.
+- **Day and night by the reader's clock.** Day 07:00–19:00, night otherwise, on the reader's device; the Night/Day button switches until the next change.
 - **Private by design.** No IP addresses, user agents, cookies, analytics or third-party fonts. It works in Tor Browser.
 
 It runs entirely on Cloudflare's free tier: Pages (hosting), Pages Functions (API), D1 (database) and Turnstile (spam check).
@@ -118,16 +120,17 @@ go live at once and the map flies to them.
 
 | Who | Where | What |
 |---|---|---|
-| Readers | `/` | Pan (drag), zoom (wheel, pinch, + / −), fit to screen, search (press `/`), filter by tag or author, click a plateau (or circle) to read. The piece opens on the right two thirds of the screen (a sheet from the bottom on phones). |
+| Readers | `/` | Pan (drag, also over a piece), zoom (wheel, pinch, + / −), fit to screen, search (press `/`), filter by tag or author, click a plateau (or circle) to read. The piece opens on the right two thirds of the screen (a sheet from the bottom on phones). **Key** (bottom left) opens the legend; it starts closed. **Night / Day** switches the colours until the clock next changes them (day is 07:00–19:00 on the reader's device). |
 | Readers | **Read on** (end of a piece) | The pieces connected to this one, grouped Critique, Comment, Builds on, Related ideas. In each group, pieces responding to this one come before the ones it responds to; each says which way (↳ / ↰), who wrote it and the "how" note. Click one to read it. |
-| Readers | scroll rail (right of a piece) | The reader's shepherd walks down it as they scroll; drag it or click it to jump. The "+1" and animal at the bottom light up on reaching the end, as the map's counter shows "+1". |
-| Readers | **shepherd panel** (top right of the map) | The herd count. Opens to create a shepherd (username + passphrase, 8+ characters) or log in on another device, choose the hat (straw, felt, flat cap, woolly, none) and the hat, tunic and cloak colours, log out, delete the shepherd, or start a new herd. |
+| Readers | scroll rail (right of a piece) | The reader's shepherd walks down it as they scroll; drag it or click it to jump. The "+1" and animal at the bottom light up on reaching the end, as the map's counter shows "+1". Faster than 333 words a minute, the animal blinks and waits until enough reading time has passed. |
+| Readers | **shepherd panel** (top right of the map) | The username once logged in, and the herd count. Opens to show the herd by kind (each animal "×n"), create a shepherd (username + passphrase, 8+ characters) or log in on another device, choose the hat (straw, felt, flat cap, woolly, none) and the hat, tunic and cloak colours, log out, delete the shepherd, or start a new herd. |
 | Readers | `/a/<id>` | A link to one piece; the map opens with it selected. **Copy link** in the reader gives you this. |
-| Writers | `/submit` | Title, pen name, optional passphrase (or "Signing as …" when logged in), summary, tags, **Connections** ("Add +": a type of connection and a piece found with the map's search, plus an optional "how" note), references (title + https:// address or DOI + optional note), Markdown body with preview, or a link to where the piece lives. |
+| Writers | `/submit` | Title, pen name, optional passphrase (or "Signing as …" when logged in), summary, tags, **Connections** ("Add +": a type of connection and a piece found with the map's search, plus an optional "how" note), references (title + https:// address or DOI + optional note), Markdown body with preview, or a link to where the piece lives. The site's **themes** appear as buttons under the tags: pressing one adds it as a tag (or takes it off). |
 | Readers | Plateau / Network switch | Bottom right (▲ / ○ on phones). Both layers share positions, search, filters, selection and links. |
 | Readers | reference marks | Hover a small square on the map to see the source and who cites it; click to open it in a new tab (on a phone, tap for the card). In a piece, `[1]` links open the reference, and the numbered list at the end has them all. **Filter → Layers** hides the marks. |
 | Authors | reader → **Edit or withdraw** | Logged in as the shepherd who signed the piece, nothing to enter; otherwise the pen name's passphrase. Proposes an edit (goes to the admin) or withdraws the piece (immediate). |
-| You | `/admin` | Approve / reject / edit / delete submissions, apply or discard proposed edits (with a line-by-line diff), unpublish or delete published pieces, remove or reload samples. **Shepherds** lists every account with its pieces and herd, shows a passphrase on request, and deletes accounts. |
+| You | `/admin` | Approve / reject / edit / delete submissions, apply or discard proposed edits (with a line-by-line diff), unpublish or delete published pieces, remove or reload samples. **Map**: add, rename (the tag is renamed on every piece) and remove themes, switch the map's own rivers on or off, and open the **map editor**. **Shepherds** lists every account with its pieces and herd, shows a passphrase on request, and deletes accounts. |
+| You | `/?edit` (or `/8bit/?edit`), from **Map** on `/admin` | The **map editor**, in the tab where you entered the admin key. **Move pieces**: drag a piece to place it; double-click a placed piece to release it to the layout; **Pin all where they are** / **Release all**. **Paint a river**: choose a theme (or add one) and drag across the map; painting again replaces that theme's river. **Erase a river**: click a painted river. **The map's own rivers too** keeps or drops the automatic ones. Nothing changes for readers until **Save**. |
 | Everyone | `/about` | Plain statement of what is and isn't collected. |
 | Everyone | `/8bit/` | **Test redesign**, 8-bit look: the same pieces, shepherds and API, drawn as pixel art (NES-style palette, Press Start 2P and VT323 pixel fonts, IBM Plex Mono for reading). Pieces at `/8bit/a/<id>`, the form at `/8bit/submit`, About at `/8bit/about`; **Classic** in its top bar returns to `/`. |
 
@@ -143,7 +146,10 @@ flows-site/
 │   ├── css/site.css        all styles: light + dark, phones, reduced motion
 │   ├── js/
 │   │   ├── app.js          map page: routing, search, filters, drawer
-│   │   ├── map.js          SVG rendering, pan/zoom/pinch/drag, particles, label placement, layer switch
+│   │   ├── map.js          SVG rendering, pan/zoom/pinch, editor gestures, particles, label placement, layer switch
+│   │   ├── editor.js       the admin's map editor (/?edit): place pieces, paint and erase rivers, save
+│   │   ├── words.js        word counts (shared with the server)
+│   │   ├── theme.js        day / night by the device's clock, with a switch until the next change
 │   │   ├── terrain.js      the plateau layer's landscape as geometry: plateaus, paths, rivers, mountains (unit-tested)
 │   │   ├── plateau.js      drawing the landscape: plateaus, animals, villages, bridges, rivers, mountains
 │   │   ├── layout.js       force simulation (d3-force) and its parameters
@@ -176,7 +182,7 @@ flows-site/
 | Method & path | Who | Does |
 |---|---|---|
 | `GET /api/config` | public | Site name, Turnstile site key, signature salt, limits. |
-| `GET /api/graph` | public | Published articles (no bodies), the flows between them, and the reference layer: `sources` (id, title, url, kind) and `citations` (article, source, n). Cached 60 s. |
+| `GET /api/graph` | public | Published articles (no bodies, with their `words`), the flows between them, the reference layer: `sources` (id, title, url, kind) and `citations` (article, source, n), and the admin's `map` (themes, painted rivers, placed pieces, `autoRivers`). Cached 60 s. |
 | `GET /api/articles/:id` | public | One published article with its body, the flows it declared and its `references`. |
 | `POST /api/articles` | public + Turnstile | New submission → `pending`. With a valid `X-Admin-Key` → `published`, no Turnstile needed. 5/hour per connection. |
 | `PATCH /api/articles/:id` | author (passphrase) + Turnstile | Proposes an edit; waits for approval. |
@@ -192,6 +198,7 @@ flows-site/
 | `POST /api/admin/:id/publish`, `/reject` | admin | Moderation. |
 | `POST /api/admin/:id/revision/approve`, `/discard` | admin | Apply or drop an author's proposed edit. |
 | `POST` / `DELETE /api/admin/samples` | admin | Load / remove sample articles. |
+| `GET` / `PUT /api/admin/map` | admin | The map document (`{ rev, autoRivers, themes: [{id, name}], rivers: [{id, theme, points}], positions: {id: [x, y]} }`). A `PUT` must carry the `rev` it was loaded at (409 otherwise); theme names follow the tag rules; one river per theme, 2–400 points; renaming a theme renames that tag on every piece. |
 
 Every field has a server-side length limit (title 160, pen name 40, summary 300,
 body 100 KB, note 200, ≤ 8 tags, ≤ 20 connections, ≤ 30 references with titles ≤ 200),
@@ -264,10 +271,11 @@ from above, with mountains, houses and animals drawn side-on like a storybook ma
 
 | On the map | In the landscape |
 |---|---|
-| a piece | a sprawling plateau of bright grassland with sheep, cows and goats grazing; better-linked pieces get bigger plateaus, never touching a neighbour |
+| a piece | a sprawling plateau of bright grassland with sheep, cows and goats grazing; longer pieces get bigger plateaus (radius grows with the square root of the word count, between about 14 and 110 units), never touching a neighbour |
 | a flow | a dotted footpath winding along the valley floor from one plateau to the next, with travellers drifting the way ideas flow |
 | a reference | a village in the valley at the plateau's foot: a tower marks a PDF, a windmill a DOI, a barn a web page. The more pieces cite it, the bigger it grows (a chapel from three citations up) |
 | the long valleys | rivers, running from one edge of the map to the other between the plateaus, never up on one; footpaths cross them on stone arch bridges |
+| a theme | a river the admin painted, its name lettered along the water, with the pieces tagged with that theme settled along its banks |
 | the gaps | mountain ranges crowding right up to each plateau so it sits nestled among them, thinning out past the edge of the map |
 
 Rivers are found as the cheapest course across the map (the short way) over a
@@ -277,8 +285,26 @@ third river must find a valley of its own. Mountains come from a ring around
 every plateau plus a grid for the wider gaps; each is kept only if its feet
 stay off plateaus, footpaths, rivers and villages.
 
+Word counts are worked out the same way on the server (stored in
+`articles.words`) and in the reader (`public/js/words.js`): link text counts,
+`[1]` marks and Markdown don't, a bare URL is one word, and each CJK character
+is one word. The layout keeps room around every piece for the plateau its
+length asks for.
+
+**The admin's map.** Themes, painted rivers, pieces placed by hand and the
+"map's own rivers" switch are one JSON document in the `meta` table (see
+`lib/mapdoc.js`), sent to readers with `/api/graph` and saved by the admin
+through `PUT /api/admin/map`. Each save names the revision it started from, so
+two admin tabs can't overwrite each other. Placed pieces are fixed in the
+layout (d3's `fx`/`fy`); a force in `public/js/layout.js` draws every other
+piece with a theme to sit beside its river (not on it) and keeps all pieces off
+the water. Painted strokes are stored in layout coordinates, simplified, and
+smoothed into a river when drawn (`paintedRiver` in `public/js/terrain.js`).
+For a site where only painted rivers should appear, untick "the map's own
+rivers too" on `/admin`.
+
 Everything is seeded from ids, so the landscape is the same on every visit.
-While the map moves (dragging, a new piece settling in) the plateaus follow at
+While the map moves (the admin placing a piece, a new piece settling in) the plateaus follow at
 once and paths, rivers and mountains are regrown when it stops. Selection,
 filters and the blue/orange lineage work exactly as in the network. Colours
 are CSS variables (`--pl-*` in `public/css/site.css`) with a moonlit night
@@ -296,11 +322,20 @@ reference (a village on the map, or a `[1]` in the text) sends the shepherd
 straight to that village. The map follows the shepherd unless the reader takes
 hold of it.
 
-Reaching the end of a piece adds one animal to the herd. Each piece always
+Reaching the end of a piece adds one animal to the herd, if it was read at a
+reading pace: the reader keeps an internal count of the time the piece has been
+open and visible (a hidden tab doesn't count), and the animal joins only once
+that time is at least the piece's words ÷ 333 minutes. Arriving sooner, the
+rail's goal blinks and waits, a note says how fast that was, and the animal
+joins as soon as enough time has passed with the reader still at the end.
+Nothing about this is sent anywhere. Each piece always
 gives the same kind (sheep, cow or goat, picked from its id), and a piece only
 counts once. The herd trails behind the shepherd and gathers round when they
 stop; past 24 animals the rest are shown as a count. In the network view
 there is no shepherd, but reading still earns animals.
+
+The shepherd panel lists the herd by kind, each animal drawn with "×n"
+(sheep ×3, cow ×1, goat ×0), ready for more kinds of animal to collect later.
 
 Beside the article, the browser's scrollbar is replaced by a **rail**: the
 reader's shepherd (in their outfit) walks down it as they scroll, and the
@@ -409,7 +444,7 @@ backend and keep the rest of the front end as it is.
 
 ## Notes and choices
 
-**The 8-bit test version (`public/8bit/`).** A parallel copy that leaves the original's files alone. `public/8bit/index.html` and `about.html` load the original `/css/site.css` and then `/8bit/css/8bit.css`, which only overrides the look. The logic modules (`api`, `dom`, `graph`, `layout`, `terrain`, `reader`, `form`, `herd`, `outfit`, `sources`) are imported straight from `/js/`. Only the drawing modules are copied under `public/8bit/js/`: `pixels.js` (sprite and grid helpers), `plateau.js` (pixel plateaus, cliffs, paths, rivers, mountains, villages, bridges, animals), `shepherd.js` (the sprite shepherd), `map.js` (square tiles, pixel labels), and `app.js`, `rail.js`, `shepherd-panel.js` (base path `/8bit`, pixel sprites). `public/_redirects` serves `/8bit/a/*` and `/8bit/submit` from the 8-bit index page. The pixel and reading fonts are self-hosted in `public/fonts/` (OFL, see `PIXEL-FONTS-LICENSE.txt`). Delete `public/8bit/` and `public/_redirects` to remove it; links the reader copies (and the form's messages) still use the canonical `/a/<id>` addresses, because `reader.js` and `form.js` are shared.
+**The 8-bit test version (`public/8bit/`).** A parallel copy that leaves the original's files alone. `public/8bit/index.html` and `about.html` load the original `/css/site.css` and then `/8bit/css/8bit.css`, which only overrides the look. The logic modules (`api`, `dom`, `graph`, `layout`, `terrain`, `reader`, `form`, `herd`, `outfit`, `sources`, `editor`, `words`, `theme`) are imported straight from `/js/`, so the map editor, themes, day/night and the reading pace work the same in both. Only the drawing modules are copied under `public/8bit/js/`: `pixels.js` (sprite and grid helpers), `plateau.js` (pixel plateaus with a darker rim, paths, rivers, painted rivers and their names, mountains, villages, bridges, animals), `shepherd.js` (the sprite shepherd), `map.js` (square tiles, pixel labels), and `app.js`, `rail.js`, `shepherd-panel.js` (base path `/8bit`, pixel sprites). `public/_redirects` serves `/8bit/a/*` and `/8bit/submit` from the 8-bit index page. The pixel and reading fonts are self-hosted in `public/fonts/` (OFL, see `PIXEL-FONTS-LICENSE.txt`). Delete `public/8bit/` and `public/_redirects` to remove it; links the reader copies (and the form's messages) still use the canonical `/a/<id>` addresses, because `reader.js` and `form.js` are shared.
 
 - **Edits are moderated.** An author's edit to a published piece is stored as a
   pending revision; the published version stays up until you apply it. Otherwise

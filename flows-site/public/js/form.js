@@ -19,7 +19,7 @@ const DRAFT_KEY = 'tf-draft';
 let uid = 0;
 
 export function mountArticleForm(root, opts) {
-  const { mode, article = null, articles = [], tagCounts = [], config, adminKey = null, shepherd = null, onSigned = () => {}, onDone, onCancel } = opts;
+  const { mode, article = null, articles = [], tagCounts = [], themes = [], config, adminKey = null, shepherd = null, onSigned = () => {}, onDone, onCancel } = opts;
   const L = config.limits;
   const isNew = mode === 'new';
   const isAuthor = mode === 'author-edit';
@@ -98,7 +98,8 @@ export function mountArticleForm(root, opts) {
     const parts = tags.value.split(',');
     const partial = parts[parts.length - 1].trim().toLowerCase();
     const chosen = new Set(parts.slice(0, -1).map((p) => p.trim().toLowerCase()));
-    const options = tagCounts.filter(({ tag }) => !chosen.has(tag) && tag !== partial && (!partial || tag.includes(partial))).slice(0, 10);
+    // Themes have their own buttons (below), so they aren't suggested twice.
+    const options = tagCounts.filter(({ tag }) => !themes.includes(tag) && !chosen.has(tag) && tag !== partial && (!partial || tag.includes(partial))).slice(0, 10);
     for (const { tag } of options) {
       tagSuggest.append(
         h('button', {
@@ -116,8 +117,39 @@ export function mountArticleForm(root, opts) {
       );
     }
   };
-  tags.addEventListener('input', refreshTags);
+  tags.addEventListener('input', () => {
+    refreshTags();
+    refreshThemes();
+  });
   refreshTags();
+
+  // The site's themes (set by the admin): pressing one adds it to the tags, or takes it off.
+  // A piece with a theme settles in the valley of that theme's river on the map.
+  const tagList = () => tags.value.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+  const themeButtons = themes.map((name) =>
+    h('button', {
+      type: 'button',
+      class: 'chip theme-chip',
+      'aria-pressed': 'false',
+      text: name,
+      onclick: () => {
+        const list = tagList();
+        const next = list.includes(name) ? list.filter((t) => t !== name) : [...list, name];
+        tags.value = next.length ? `${next.join(', ')}, ` : '';
+        refreshTags();
+        refreshThemes();
+        saveDraft();
+      },
+    }),
+  );
+  const refreshThemes = () => {
+    const list = new Set(tagList());
+    for (const b of themeButtons) b.setAttribute('aria-pressed', String(list.has(b.textContent)));
+  };
+  refreshThemes();
+  const themePicker = themes.length
+    ? h('div', { class: 'theme-picker', role: 'group', 'aria-label': 'Themes' }, h('span', { class: 'theme-picker-label', text: 'Themes' }), themeButtons)
+    : null;
 
   const selfId = article?.id;
   const pickable = articles.filter((a) => a.id !== selfId);
@@ -225,7 +257,8 @@ export function mountArticleForm(root, opts) {
     penField,
     signingBox ? null : passField,
     field('summary', 'Summary (optional)', summary, { counter: L.summary, hint: 'Shown when someone hovers over your piece on the map.' }),
-    field('tags', 'Tags', tags, { hint: `Comma separated, up to ${L.tags}. Shared tags help related pieces sit together.` }),
+    field('tags', 'Tags', tags, { hint: `Comma separated, up to ${L.tags}. Shared tags help related pieces sit together${themes.length ? '; a theme places your piece in the valley of its river' : ''}.` }),
+    themePicker,
     tagSuggest,
     connections.el,
     h(

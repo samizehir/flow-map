@@ -162,7 +162,8 @@ function select(id, { push = true, fly = true, retried = false } = {}) {
   map.setState({ selected: id, highlight: hl });
   openDrawer('reader');
   // The shepherd sets off for this piece's plateau; reading moves them along.
-  state.reading = { id, title: article.title, progress: 0, done: false, loaded: false };
+  // The reading clock runs while this page is visible (see visibilitychange below).
+  state.reading = { id, title: article.title, progress: 0, done: false, loaded: false, words: article.words || 0, activeMs: 0, since: document.hidden ? null : performance.now(), scrolled: false };
   map.shepherd.headTo(id);
   map.follow(true);
   rail.show({ kind: animalFor(id), owned: herd?.hasRead(id) });
@@ -199,6 +200,7 @@ function onReadingScroll() {
   const r = state.reading;
   if (!r || state.drawer !== 'reader' || !r.loaded) return;
   r.progress = readingProgress();
+  if (r.progress > 0.02) r.scrolled = true;
   map.shepherd.setProgress(r.progress);
   rail.setProgress(r.progress);
   if (r.progress >= 0.98) reachEnd(r);
@@ -228,14 +230,46 @@ function readingLoaded(id) {
   requestAnimationFrame(step);
 }
 
+// The reading pace: an animal joins only a reader who took the piece at under
+// 333 words a minute, timed while the page was visible. Reaching the end sooner,
+// the animal waits there until the time spent catches up.
+const MAX_WPM = 333;
+const readingMs = (r) => r.activeMs + (r.since === null ? 0 : performance.now() - r.since);
+const neededMs = (r) => (r.words / MAX_WPM) * 60000;
+document.addEventListener('visibilitychange', () => {
+  const r = state.reading;
+  if (!r) return;
+  if (document.hidden) {
+    r.activeMs = readingMs(r);
+    r.since = null;
+  } else if (r.since === null) r.since = performance.now();
+});
+
 function reachEnd(r) {
   if (r.done) return;
+  if (!herd.hasRead(r.id) && readingMs(r) < neededMs(r)) return waitForPace(r);
   r.done = true;
+  clearInterval(r.paceTimer);
   herd.setAt({ kind: 'article', id: r.id });
   const animal = herd.addRead(r.id);
   // The +1 at the foot of the rail and the counter on the map light up together.
+  rail.wait(false);
   rail.reach({ added: Boolean(animal) });
   if (animal) panel.celebrate(animal, r.title);
+}
+
+function waitForPace(r) {
+  rail.wait(true);
+  if (r.scrolled && !r.warned) {
+    r.warned = true;
+    const wpm = Math.round(r.words / Math.max(readingMs(r) / 60000, 1 / 600));
+    notice(`That was about ${wpm.toLocaleString('en')} words a minute. An animal joins readers going slower than ${MAX_WPM}, so stay with this piece a little longer.`);
+  }
+  if (r.paceTimer) return;
+  r.paceTimer = setInterval(() => {
+    if (state.reading !== r || r.done) return clearInterval(r.paceTimer);
+    if (readingProgress() >= 0.98 && readingMs(r) >= neededMs(r)) reachEnd(r);
+  }, 1000);
 }
 
 /** Opening a reference: the shepherd goes straight to its village, then on with the reading. */
@@ -259,6 +293,7 @@ function openSubmit({ push = true } = {}) {
     mode: 'new',
     articles: sortedArticles(),
     tagCounts: state.facets.tags,
+    themes: themeNames(),
     config: state.config,
     adminKey: adminKey.get(),
     shepherd: herd?.account,
@@ -286,6 +321,7 @@ async function openAuthorEdit(article) {
       article: full,
       articles: sortedArticles(),
       tagCounts: state.facets.tags,
+      themes: themeNames(),
       config: state.config,
       adminKey: adminKey.get(),
       shepherd: herd?.account,
@@ -503,23 +539,31 @@ els.filterButton.addEventListener('click', () => toggleFilterPanel());
 
 // --- controls ------------------------------------------------------------------------
 
+// The key starts closed; its title opens and closes it.
+const legendToggle = $('#legend-toggle');
+legendToggle.addEventListener('click', () => {
+  const open = legendToggle.getAttribute('aria-expanded') !== 'true';
+  legendToggle.setAttribute('aria-expanded', String(open));
+  $('#legend-body').hidden = !open;
+  els.legend.classList.toggle('is-open', open);
+});
+
 $('#zoom-in').addEventListener('click', () => map.zoomBy(1.35));
 $('#zoom-out').addEventListener('click', () => map.zoomBy(1 / 1.35));
 $('#zoom-fit').addEventListener('click', () => map.fit(state.matched?.size ? { ids: state.matched } : {}));
 
-const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
-const currentTheme = () => document.documentElement.dataset.theme || (systemDark.matches ? 'dark' : 'light');
+// Day and night follow the device's clock (public/js/theme.js); the button
+// overrides that until the next switch at 07:00 or 19:00.
+const currentTheme = () => document.documentElement.dataset.theme || 'light';
 function labelThemeToggle() {
   // The button names where it takes you: "Night" by day, "Day" by night.
   els.themeToggle.textContent = currentTheme() === 'dark' ? 'Day' : 'Night';
 }
 els.themeToggle.addEventListener('click', () => {
-  const next = currentTheme() === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = next;
-  local.set('tf-theme', next);
+  window.tfTheme?.toggle();
   labelThemeToggle();
 });
-systemDark.addEventListener('change', labelThemeToggle);
+window.addEventListener('tf-themechange', labelThemeToggle);
 labelThemeToggle();
 
 document.addEventListener('keydown', (e) => {
@@ -572,16 +616,21 @@ function setRefsVisible(on) {
   els.legend.classList.toggle('refs-off', !on);
 }
 
+/** The admin's themes: writers can pick them as tags (and their pieces settle by the theme's river). */
+const themeNames = () => (state.mapDoc?.themes || []).map((t) => t.name);
+
 function useGraph(graph, { animate = false } = {}) {
   const sources = graph.sources || [];
   const citations = graph.citations || [];
-  const signature = JSON.stringify([graph.articles.map((a) => [a.id, a.title, a.updated_at, a.tags]), graph.flows, sources, citations]);
+  const signature = JSON.stringify([graph.articles.map((a) => [a.id, a.title, a.updated_at, a.tags, a.words]), graph.flows, sources, citations, graph.map?.rev]);
   if (signature === state.signature) return false;
   state.signature = signature;
   state.articles = graph.articles;
   state.index = buildIndex(graph.articles, graph.flows, sources, citations);
   state.facets = facets(graph.articles);
-  map.setData(state.index, { animate });
+  // While the admin edits the map, their unsaved version stays on screen.
+  if (!state.editor) state.mapDoc = graph.map || null;
+  map.setData(state.index, { animate, map: state.editor ? undefined : graph.map });
   els.empty.hidden = graph.articles.length > 0;
   const n = graph.articles.length;
   const f = state.index.edges.length;
@@ -609,6 +658,34 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && state.config && Date.now() - state.lastFetch > 20000) refreshGraph({ animate: true });
 });
 
+// --- the map editor (admin only): /?edit in the tab where the admin key was entered ----------
+
+async function startEditor() {
+  const key = adminKey.get();
+  if (!key) {
+    notice('The map editor is for the admin: enter the admin key on the admin page first, then open the editor from there.');
+    return;
+  }
+  closeDrawer();
+  try {
+    const { openEditor } = await import('/js/editor.js');
+    state.editor = true;
+    await openEditor({
+      map,
+      key,
+      showPlateaus: () => setLayer('plateau', { remember: false }),
+      onSaved: (doc) => {
+        state.mapDoc = doc;
+        state.signature = null; // the next look at the map takes the saved version
+      },
+      adminHref: '/admin',
+    });
+  } catch (err) {
+    state.editor = false;
+    notice(err.message);
+  }
+}
+
 async function start() {
   try {
     const [config, graph] = await Promise.all([api.config(), api.graph({ fresh: Boolean(adminKey.get()) })]);
@@ -626,6 +703,7 @@ async function start() {
     startHerd(config);
     map.fit({ duration: 0 });
     route();
+    if (new URLSearchParams(location.search).has('edit')) startEditor();
   } catch (err) {
     notice(`${err.message} `, {
       sticky: true,

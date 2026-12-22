@@ -18,6 +18,7 @@ export function createRail({ drawer, body }) {
   drawer.append(rail);
 
   let progress = 0;
+  let animalKind = '';
   let outfit = null;
   let walkTimer = null;
 
@@ -62,6 +63,8 @@ export function createRail({ drawer, body }) {
     /** A new piece: the animal it gives, and whether it is already in the herd. */
     show({ kind, owned }) {
       progress = 0;
+      animalKind = kind;
+      goal.classList.remove('is-waiting');
       clear(goalPic);
       goalPic.append(s('svg', { viewBox: '-5.25 -8.25 12 9', width: 26, height: 20, 'shape-rendering': 'crispEdges' }, animalGlyph({ x: 0, y: 0, kind, collar: true })));
       goal.classList.remove('is-reached');
@@ -82,6 +85,11 @@ export function createRail({ drawer, body }) {
       }
       progress = Math.max(0, Math.min(1, p));
       place();
+    },
+    /** Reached the end faster than a reading pace: the animal waits for the time to catch up. */
+    wait(on) {
+      goal.classList.toggle('is-waiting', on);
+      if (on) goal.title = `The ${animalKind} joins readers going under 333 words a minute: stay a little longer`;
     },
     /** The end of the piece: the goal lights up (with "+1" if a new animal joined). */
     reach({ added }) {

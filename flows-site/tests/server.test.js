@@ -157,3 +157,33 @@ test('outfits: anything unknown falls back to the default', () => {
   assert.deepEqual(cleanOutfit(null), DEFAULT_OUTFIT);
   assert.deepEqual(cleanOutfit({ hat: 'cap', tunic: 'loch', cloak: '<script>', hatColour: 'peat' }), { hat: 'cap', hatColour: 'peat', tunic: 'loch', cloak: DEFAULT_OUTFIT.cloak });
 });
+
+// --- the admin's map: themes, painted rivers, placed pieces ---------------------
+import { cleanMap, emptyMap } from '../lib/mapdoc.js';
+
+test('map document: themes follow the tag rules, rivers belong to one theme each, positions are rounded', () => {
+  const doc = cleanMap({
+    rev: 2,
+    autoRivers: false,
+    themes: [
+      { id: 'th01', name: '  Cities ' },
+      { id: 'th02', name: 'walking' },
+    ],
+    rivers: [{ id: 'rv01', theme: 'th01', points: [[0, 0], [10.04, 20.06], [30, 41]] }],
+    positions: { sample0001: [12.345, -6.78] },
+  });
+  assert.equal(doc.rev, 2);
+  assert.equal(doc.autoRivers, false);
+  assert.deepEqual(doc.themes.map((t) => t.name), ['cities', 'walking']);
+  assert.deepEqual(doc.rivers[0].points[1], [10, 20.1]);
+  assert.deepEqual(doc.positions.sample0001, [12.3, -6.8]);
+  assert.deepEqual(cleanMap({}), emptyMap());
+  const bad = (input, re) => assert.throws(() => cleanMap(input), (err) => err.status === 400 && re.test(err.message));
+  bad({ themes: [{ id: 'th01', name: '<b>x</b>' }] }, /letters, numbers/);
+  bad({ themes: [{ id: 'th01', name: 'a' }, { id: 'th02', name: 'A' }] }, /two themes/);
+  bad({ themes: [{ id: 'th01', name: 'a' }], rivers: [{ id: 'rv01', theme: 'nope', points: [[0, 0], [1, 1]] }] }, /belong to a theme/);
+  bad({ themes: [{ id: 'th01', name: 'a' }], rivers: [{ id: 'rv01', theme: 'th01', points: [[0, 0], [1, 1]] }, { id: 'rv02', theme: 'th01', points: [[0, 0], [1, 1]] }] }, /one river/);
+  bad({ themes: [{ id: 'th01', name: 'a' }], rivers: [{ id: 'rv01', theme: 'th01', points: [[0, 0]] }] }, /2 to/);
+  bad({ positions: { sample0001: [Infinity, 0] } }, /out of range/);
+  bad({ positions: { '../x': [0, 0] } }, /by their id/);
+});

@@ -33,7 +33,7 @@
       <a href="/8bit/about" class="nav-link">About</a>
       <a href="/" class="nav-link" title="Back to the original design">Classic</a>
       <a href="/admin" class="nav-link" id="admin-link" hidden>Admin</a>
-      <button id="theme-toggle" type="button" class="nav-link theme-toggle" title="Switch between day and night">Night</button>
+      <button id="theme-toggle" type="button" class="nav-link theme-toggle" title="Day runs 07:00 to 19:00 on your device's clock. Switch until the next change.">Night</button>
     </nav>
   </header>
 
@@ -56,22 +56,24 @@
     </button>
   </div>
 
-  <div id="legend" class="legend" aria-hidden="true">
-    <span class="legend-title">Key</span>
-    <span class="legend-item lg-network-only"><svg width="26" height="12" viewBox="0 0 26 12" shape-rendering="crispEdges"><path d="M1 5 H18 V7 H1 Z" class="lg-px-line"/><path d="M25 5 H23 V4 H21 V3 H18 V9 H21 V8 H23 V7 H25 Z" class="lg-head"/></svg>critique, comment, builds on</span>
-    <span class="legend-item lg-network-only"><svg width="26" height="12" viewBox="0 0 26 12" shape-rendering="crispEdges"><path d="M1 5 h4 v2 h-4 Z M8 5 h4 v2 h-4 Z M15 5 h4 v2 h-4 Z M22 5 h3 v2 h-3 Z" class="lg-px-related"/></svg>related ideas</span>
-    <span class="legend-item lg-network-only lg-plain"><svg width="14" height="14" viewBox="0 0 14 14" shape-rendering="crispEdges"><rect x="2" y="2" width="10" height="10" class="lg-origin"/></svg>starts a thread</span>
-    <span class="legend-item lg-network-only lg-plain"><svg width="14" height="14" viewBox="0 0 14 14" shape-rendering="crispEdges"><rect x="2.5" y="2.5" width="9" height="9" class="lg-ring"/></svg>builds on others</span>
-    <span class="legend-item lg-network-only lg-plain lg-hub-item"><svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="4.5" y="4.5" width="7" height="7" class="lg-ring"/><rect x="1.5" y="1.5" width="13" height="13" class="lg-ring lg-thin"/></svg>a hub</span>
-    <span class="legend-item lg-network-only lg-ref"><svg width="26" height="12" viewBox="0 0 26 12" shape-rendering="crispEdges"><path d="M2 5 h2 v2 h-2 Z M7 5 h2 v2 h-2 Z M12 5 h2 v2 h-2 Z" class="lg-px-dot"/><rect x="17" y="3" width="6" height="6" class="lg-refmark"/></svg>a reference it cites</span>
-    <span class="legend-item lg-plateau-only lg-plain"><svg width="26" height="16" viewBox="0 0 26 16" shape-rendering="crispEdges"><path d="M6 2 H20 V4 H23 V10 H3 V4 H6 Z" class="lg-px-grass"/><path d="M3 10 H23 V13 H3 Z" class="lg-px-cliff"/></svg>a piece (a plateau)</span>
-    <span class="legend-item lg-plateau-only"><svg width="26" height="12" viewBox="0 0 26 12" shape-rendering="crispEdges"><path d="M1 8 h2 v2 h-2 Z M6 7 h2 v2 h-2 Z M11 6 h2 v2 h-2 Z M16 5 h2 v2 h-2 Z M21 4 h2 v2 h-2 Z" class="lg-px-path"/></svg>a connection (a footpath)</span>
-    <span class="legend-item lg-plateau-only lg-plain"><svg width="26" height="12" viewBox="0 0 26 12" shape-rendering="crispEdges"><path d="M0 6 H6 V3 H14 V6 H20 V3 H26 V9 H20 V12 H14 V9 H6 V12 H0 Z" class="lg-px-water"/></svg>a river (the long valleys)</span>
-    <span class="legend-item lg-plateau-only lg-ref-pl"><svg width="26" height="14" viewBox="0 0 26 14" shape-rendering="crispEdges"><path d="M11 1 H15 V3 H17 V6 H9 V3 H11 Z" class="lg-px-roof"/><path d="M9 6 H17 V13 H9 Z" class="lg-px-wall"/><path d="M12 9 H14 V13 H12 Z" class="lg-px-door"/></svg>a reference (a village)</span>
-    <span class="legend-item lg-sel"><i class="lg-dot lg-up"></i>prior flows</span>
-    <span class="legend-item lg-sel"><i class="lg-dot lg-down"></i>onward flows</span>
-    <span class="legend-item lg-sel"><i class="lg-dot lg-rel"></i>related ideas</span>
-    <span class="legend-count" id="legend-count"></span>
+  <div id="legend" class="legend">
+    <button type="button" class="legend-title" id="legend-toggle" aria-expanded="false" aria-controls="legend-body">Key</button>
+    <div class="legend-body" id="legend-body" hidden>
+      <span class="legend-item lg-network-only"><svg width="26" height="12" viewBox="0 0 26 12" shape-rendering="crispEdges"><path d="M1 5 H18 V7 H1 Z" class="lg-px-line"/><path d="M25 5 H23 V4 H21 V3 H18 V9 H21 V8 H23 V7 H25 Z" class="lg-head"/></svg>critique, comment, builds on</span>
+      <span class="legend-item lg-network-only"><svg width="26" height="12" viewBox="0 0 26 12" shape-rendering="crispEdges"><path d="M1 5 h4 v2 h-4 Z M8 5 h4 v2 h-4 Z M15 5 h4 v2 h-4 Z M22 5 h3 v2 h-3 Z" class="lg-px-related"/></svg>related ideas</span>
+      <span class="legend-item lg-network-only lg-plain"><svg width="14" height="14" viewBox="0 0 14 14" shape-rendering="crispEdges"><rect x="2" y="2" width="10" height="10" class="lg-origin"/></svg>starts a thread</span>
+      <span class="legend-item lg-network-only lg-plain"><svg width="14" height="14" viewBox="0 0 14 14" shape-rendering="crispEdges"><rect x="2.5" y="2.5" width="9" height="9" class="lg-ring"/></svg>builds on others</span>
+      <span class="legend-item lg-network-only lg-plain lg-hub-item"><svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="4.5" y="4.5" width="7" height="7" class="lg-ring"/><rect x="1.5" y="1.5" width="13" height="13" class="lg-ring lg-thin"/></svg>a hub</span>
+      <span class="legend-item lg-network-only lg-ref"><svg width="26" height="12" viewBox="0 0 26 12" shape-rendering="crispEdges"><path d="M2 5 h2 v2 h-2 Z M7 5 h2 v2 h-2 Z M12 5 h2 v2 h-2 Z" class="lg-px-dot"/><rect x="17" y="3" width="6" height="6" class="lg-refmark"/></svg>a reference it cites</span>
+      <span class="legend-item lg-plateau-only lg-plain"><svg width="26" height="14" viewBox="0 0 26 14" shape-rendering="crispEdges"><path d="M6 2 H20 V4 H23 V10 H20 V12 H6 V10 H3 V4 H6 Z" class="lg-px-grass"/></svg>a piece (a plateau)</span>
+      <span class="legend-item lg-plateau-only"><svg width="26" height="12" viewBox="0 0 26 12" shape-rendering="crispEdges"><path d="M1 8 h2 v2 h-2 Z M6 7 h2 v2 h-2 Z M11 6 h2 v2 h-2 Z M16 5 h2 v2 h-2 Z M21 4 h2 v2 h-2 Z" class="lg-px-path"/></svg>a connection (a footpath)</span>
+      <span class="legend-item lg-plateau-only lg-plain"><svg width="26" height="12" viewBox="0 0 26 12" shape-rendering="crispEdges"><path d="M0 6 H6 V3 H14 V6 H20 V3 H26 V9 H20 V12 H14 V9 H6 V12 H0 Z" class="lg-px-water"/></svg>a river (the long valleys)</span>
+      <span class="legend-item lg-plateau-only lg-ref-pl"><svg width="26" height="14" viewBox="0 0 26 14" shape-rendering="crispEdges"><path d="M11 1 H15 V3 H17 V6 H9 V3 H11 Z" class="lg-px-roof"/><path d="M9 6 H17 V13 H9 Z" class="lg-px-wall"/><path d="M12 9 H14 V13 H12 Z" class="lg-px-door"/></svg>a reference (a village)</span>
+      <span class="legend-item lg-sel"><i class="lg-dot lg-up"></i>prior flows</span>
+      <span class="legend-item lg-sel"><i class="lg-dot lg-down"></i>onward flows</span>
+      <span class="legend-item lg-sel"><i class="lg-dot lg-rel"></i>related ideas</span>
+      <span class="legend-count" id="legend-count"></span>
+    </div>
   </div>
 
   <div class="layer-toggle" role="group" aria-label="How the map is drawn">

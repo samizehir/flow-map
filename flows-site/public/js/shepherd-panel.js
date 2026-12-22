@@ -6,6 +6,8 @@
 import { h, s, clear, append } from './dom.js';
 import { COLOURS, HATS, PARTS, colourHex } from './outfit.js';
 import { shepherdAvatar, shepherdGlyph, wearColours } from './shepherd.js';
+import { ANIMALS } from './herd.js';
+import { animalGlyph } from './plateau.js';
 
 export const PASS_HINT = 'Use the same passphrase each time in order to edit or withdraw your pieces later. Please note it down somewhere.';
 
@@ -48,10 +50,29 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
   }
 
   function tally() {
-    const kinds = herd.animals().reduce((m, a) => ((m[a.kind] = (m[a.kind] || 0) + 1), m), {});
-    const parts = ['sheep', 'cow', 'goat'].filter((k) => kinds[k]).map((k) => plural(kinds[k], k));
     const n = herd.count;
-    return n ? `${plural(n, 'animal')}: ${parts.join(', ')}. One for every piece read to the end.` : 'Read a piece to the end and an animal joins your herd.';
+    return n
+      ? `${plural(n, 'animal')}, one for every piece read to the end at a reading pace (under 333 words a minute).`
+      : 'Read a piece to the end at a reading pace (under 333 words a minute) and an animal joins your herd.';
+  }
+
+  /** Every kind of animal with how many of it the herd has: a picture, then ×n. */
+  function herdByKind() {
+    const kinds = herd.animals().reduce((m, a) => ((m[a.kind] = (m[a.kind] || 0) + 1), m), {});
+    return h(
+      'ul',
+      { class: 'sp-herd', 'aria-label': 'Your herd by animal' },
+      ANIMALS.map((kind) => {
+        const n = kinds[kind] || 0;
+        return h(
+          'li',
+          { class: ['sp-animal', !n && 'is-none'], title: plural(n, kind) },
+          s('svg', { viewBox: '-4.6 -3.6 9.4 7.2', width: 30, height: 23, 'aria-hidden': 'true', focusable: 'false' }, animalGlyph({ x: 0, y: 0, kind })),
+          h('span', { class: 'sp-times', 'aria-hidden': 'true', text: `×${n}` }),
+          h('span', { class: 'visually-hidden', text: plural(n, kind) }),
+        );
+      }),
+    );
   }
 
   function renderCard() {
@@ -68,6 +89,7 @@ export function createShepherdPanel({ root, herd, config, onLogin = () => {}, on
         h('h2', {}, account ? account.username : 'Your shepherd', account?.signature ? h('span', { class: 'mark', text: ` ◆${account.signature}` }) : null),
         h('p', { text: tally() }),
       ),
+      herdByKind(),
     );
     if (account) {
       append(card, h('p', { class: 'hint', text: 'Logged in. Your herd and outfit are kept with your shepherd, so they follow you to any device where you log in. Pieces you submit are signed with this name.' }));

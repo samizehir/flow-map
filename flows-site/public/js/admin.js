@@ -15,6 +15,7 @@ let key = adminKey.get();
 let config = null;
 let graph = { articles: [], flows: [] };
 let accounts = new Map(); // shepherd accounts by id, with their passphrases
+let mapDoc = null; // themes, painted rivers, placed pieces (lib/mapdoc.js)
 
 function notice(message) {
   clear(noticeEl);
@@ -68,6 +69,7 @@ async function load() {
     api.admin.accounts(key),
   ]);
   graph = g;
+  mapDoc = g.map;
   accounts = new Map(shepherds.accounts.map((acc) => [acc.id, acc]));
   clear(root);
 
@@ -92,6 +94,8 @@ async function load() {
     h('h2', { text: 'Setup' }),
     h('ul', { class: 'status-list' }, status.checks.map((ch) => h('li', { class: ch.ok ? '' : 'bad' }, h('strong', { text: `${ch.name}: ` }), ch.message))),
   );
+
+  root.append(mapSection());
 
   root.append(h('h2', { text: `Waiting for approval (${pending.articles.length})` }));
   root.append(pending.articles.length ? h('div', { class: 'cards' }, pending.articles.map(pendingCard)) : h('p', { class: 'hint', text: 'Nothing waiting.' }));
@@ -143,6 +147,99 @@ async function load() {
     c.samples
       ? h('p', {}, `${c.samples} sample article${c.samples === 1 ? ' is' : 's are'} on the map. `, btn('Remove sample articles', () => act(() => api.admin.clearSamples(key), 'Remove every sample article and its flows?'), 'danger'))
       : h('p', {}, 'No sample articles. ', btn('Load sample articles', () => act(() => api.admin.loadSamples(key)))),
+  );
+}
+
+// --- the map: themes, painted rivers, pieces placed by hand ---------------------------
+
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => (b % 36).toString(36)).join('');
+
+async function saveMapDoc(change, done = 'Saved.') {
+  const next = JSON.parse(JSON.stringify(mapDoc));
+  change(next);
+  try {
+    mapDoc = await api.admin.saveMap(key, next);
+    notice(done);
+    await load();
+  } catch (err) {
+    notice(err.message);
+    if (err.status === 401) showLogin(err.message);
+  }
+}
+
+function mapSection() {
+  const doc = mapDoc;
+  const uses = (name) => graph.articles.filter((a) => (a.tags || []).includes(name)).length;
+  const riverFor = (id) => doc.rivers.some((r) => r.theme === id);
+  const input = h('input', { type: 'text', maxlength: 32, placeholder: 'e.g. cities', 'aria-label': 'New theme' });
+  const add = () => {
+    const name = input.value.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (name) saveMapDoc((d) => d.themes.push({ id: newId(), name }), `Added the theme “${name}”.`);
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      add();
+    }
+  });
+  const placed = Object.keys(doc.positions).length;
+  return h(
+    'section',
+    { class: 'map-admin' },
+    h('h2', { text: 'Map' }),
+    h('p', {
+      class: 'hint',
+      text: 'Themes are offered to writers as tags. Each theme can have a river you paint in the map editor; pieces tagged with it settle in its valley. Only you can move pieces: those you place stay put for every reader.',
+    }),
+    h('p', {}, h('a', { class: 'button small primary', href: '/?edit', text: 'Edit the map' }), ' ', h('a', { class: 'button small', href: '/8bit/?edit', text: 'Edit on the 8-bit map' })),
+    h(
+      'p',
+      { class: 'hint' },
+      `${placed} piece${placed === 1 ? '' : 's'} placed by hand · ${doc.rivers.length} painted river${doc.rivers.length === 1 ? '' : 's'} · `,
+      h(
+        'label',
+        { class: 'inline-check' },
+        h('input', {
+          type: 'checkbox',
+          checked: doc.autoRivers !== false,
+          onchange: (e) => saveMapDoc((d) => (d.autoRivers = e.target.checked), e.target.checked ? 'The map draws its own rivers again.' : 'Only painted rivers now.'),
+        }),
+        ' the map’s own rivers too',
+      ),
+    ),
+    h('h3', { text: `Themes (${doc.themes.length})` }),
+    doc.themes.length
+      ? h(
+          'ul',
+          { class: 'row-list theme-list' },
+          doc.themes.map((t) => {
+            const n = uses(t.name);
+            return h(
+              'li',
+              {},
+              h('div', { class: 'row-title' }, h('span', { text: t.name }), h('div', { class: 'hint', text: `${n} piece${n === 1 ? '' : 's'} · ${riverFor(t.id) ? 'has a river' : 'no river yet'}` })),
+              [
+                btn('Rename', () => {
+                  const name = window.prompt(`Rename “${t.name}” to:`, t.name)?.trim().toLowerCase().replace(/\s+/g, ' ');
+                  if (name && name !== t.name) saveMapDoc((d) => (d.themes.find((x) => x.id === t.id).name = name), `Renamed; pieces tagged “${t.name}” are now tagged “${name}”.`);
+                }),
+                btn(
+                  'Remove',
+                  () => {
+                    if (!window.confirm(`Remove the theme “${t.name}”${riverFor(t.id) ? ' and its river' : ''}? Pieces keep the tag.`)) return;
+                    saveMapDoc((d) => {
+                      d.themes = d.themes.filter((x) => x.id !== t.id);
+                      d.rivers = d.rivers.filter((r) => r.theme !== t.id);
+                    }, `Removed the theme “${t.name}”.`);
+                  },
+                  'danger',
+                ),
+              ],
+            );
+          }),
+        )
+      : h('p', { class: 'hint', text: 'No themes yet.' }),
+    h('div', { class: 'theme-add' }, input, btn('Add theme', add)),
   );
 }
 
@@ -369,6 +466,7 @@ async function openEditor(id) {
       article,
       articles: [...graph.articles].sort((a, b) => a.title.localeCompare(b.title)),
       tagCounts: facets(graph.articles).tags,
+      themes: (mapDoc?.themes || []).map((t) => t.name),
       config,
       adminKey: key,
       onCancel: close,

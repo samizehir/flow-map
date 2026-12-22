@@ -1,5 +1,6 @@
 // The map: an SVG of nodes (articles) and directed edges (flows), with pan,
-// zoom, pinch, node dragging and the drifting particles along each edge.
+// zoom, pinch and the drifting particles along each edge. Only the admin, in the
+// map editor (public/js/editor.js), can move pieces or paint rivers.
 // Everything from the API reaches the DOM as text nodes only.
 
 import { h, s, clear, prefersReducedMotion, byline, append } from './dom.js';
@@ -8,7 +9,7 @@ import { describeSource } from './sources.js';
 import { createSimulation, settle } from './layout.js';
 import { animalGlyph, createPlateauLayer, villageGlyph } from './plateau.js';
 import { createShepherd } from './shepherd.js';
-import { villageRadius } from './terrain.js';
+import { paintedRiver, plateauRoom, villageRadius } from './terrain.js';
 
 const MIN_K = 0.15;
 const MAX_K = 4;
@@ -35,7 +36,9 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
   const riverLayer = s('g', { class: 'rivers', 'aria-hidden': 'true' });
   const mountainLayer = s('g', { class: 'mountains', 'aria-hidden': 'true' });
   const trailLayer = s('g', { class: 'trails', 'aria-hidden': 'true' });
-  const plateau = createPlateauLayer({ layers: { ground: groundLayer, rivers: riverLayer, mountains: mountainLayer, trails: trailLayer } });
+  // Names of the admin's painted rivers (their themes), above the mountains and paths.
+  const riverNameLayer = s('g', { class: 'river-names', 'aria-hidden': 'true' });
+  const plateau = createPlateauLayer({ layers: { ground: groundLayer, rivers: riverLayer, mountains: mountainLayer, trails: trailLayer, names: riverNameLayer } });
   const edgeLayer = s('g', { class: 'edges', 'aria-hidden': 'true' });
   // The reference sub-layer sits under the articles: faint dotted ties and small marks.
   const refLinkLayer = s('g', { class: 'ref-links', 'aria-hidden': 'true' });
@@ -43,7 +46,9 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
   const nodeLayer = s('g', { class: 'nodes' });
   // The reader's shepherd and herd walk on top of everything else.
   const shepherdLayer = s('g', { class: 'shepherd-layer', 'aria-hidden': 'true' });
-  viewport.append(groundLayer, riverLayer, mountainLayer, trailLayer, edgeLayer, refLinkLayer, refLayer, nodeLayer, shepherdLayer);
+  // The map editor's brush stroke, while the admin paints a river.
+  const paintLayer = s('g', { class: 'paint-layer', 'aria-hidden': 'true' });
+  viewport.append(groundLayer, riverLayer, mountainLayer, trailLayer, riverNameLayer, edgeLayer, refLinkLayer, refLayer, nodeLayer, shepherdLayer, paintLayer);
   svg.append(viewport);
   const tooltip = h('div', { class: 'tooltip', role: 'tooltip', hidden: true });
   const refCard = h('div', { class: 'ref-card', role: 'dialog', 'aria-label': 'Reference', hidden: true });
@@ -61,6 +66,18 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
   let animation = null;
   let mode = 'network'; // or 'plateau'
   const plateauOn = () => mode === 'plateau';
+  // The admin's hand on the map (lib/mapdoc.js): placed pieces, painted rivers and their themes.
+  let mapDoc = { autoRivers: true, themes: [], rivers: [], positions: {} };
+  // The map editor, when the admin has it open: { tool: 'move' | 'paint' | 'erase', onPlace, onRelease, onPaint, onErase }.
+  let editing = null;
+  const themeName = (id) => mapDoc.themes.find((th) => th.id === id)?.name || '';
+  /** Painted rivers in layout coordinates, named by theme, for the layout's valley force. */
+  const layoutRivers = () => mapDoc.rivers.map((r) => ({ theme: themeName(r.theme), points: r.points.map(([x, y]) => ({ x, y })) })).filter((r) => r.theme);
+  /** Painted rivers as drawn: stretched like the pieces, smoothed, named. */
+  const drawnRivers = () =>
+    mapDoc.rivers
+      .filter((r) => themeName(r.theme))
+      .map((r) => ({ ...paintedRiver(r.points.map(([x, y]) => ({ x: x * stretch.x, y: y * stretch.y }))), id: r.id, name: themeName(r.theme), painted: true }));
 
   // --- drawing ---------------------------------------------------------------
 
@@ -278,7 +295,7 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
     placeRefs();
     const villages = refs.filter((r) => r.px !== undefined).map((r) => ({ x: r.px, y: r.py, r: villageRadius(r.src.citedBy.length) + 3 }));
     plateau.drawPaths(edges);
-    plateau.drawRivers(nodes, edges, villages);
+    plateau.drawRivers(nodes, edges, villages, { painted: drawnRivers(), auto: mapDoc.autoRivers });
     plateau.drawMountains(nodes, edges, villages);
     svg.classList.remove('landscape-moving');
     applyState();
@@ -620,14 +637,20 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
    * drawing (stable between visits). Later updates keep existing positions
    * and let the map visibly re-settle.
    */
-  function setData(graphIndex, { animate = false } = {}) {
+  function setData(graphIndex, { animate = false, map: doc } = {}) {
     index = graphIndex;
+    if (doc) mapDoc = { autoRivers: doc.autoRivers !== false, themes: doc.themes || [], rivers: doc.rivers || [], positions: doc.positions || {} };
+    const riverThemes = new Set(layoutRivers().map((r) => r.theme));
     const previous = byId;
     const articles = [...index.byId.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
     nodes = articles.map((article) => {
       const old = previous.get(article.id);
-      const n = { id: article.id, article, r: nodeRadius(degree(index, article.id)) };
+      const placed = mapDoc.positions[article.id];
+      const n = { id: article.id, article, r: nodeRadius(degree(index, article.id)), room: plateauRoom(article.words) };
       if (old) Object.assign(n, { x: old.x, y: old.y });
+      // Placed by the admin: it stays exactly there, whatever the layout does.
+      if (placed) Object.assign(n, { fx: placed[0], fy: placed[1], pinned: true, ...(old || animate ? {} : { x: placed[0], y: placed[1] }) });
+      n.themes = (article.tags || []).filter((tag) => riverThemes.has(tag));
       return n;
     });
     byId = new Map(nodes.map((n) => [n.id, n]));
@@ -641,7 +664,7 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
 
     if (simulation) simulation.stop();
     const aspect = (container.clientWidth || 1) / (container.clientHeight || 1);
-    simulation = createSimulation(nodes, index, { portrait: aspect < 1, aspect, ...layout });
+    simulation = createSimulation(nodes, index, { portrait: aspect < 1, aspect, rivers: layoutRivers(), ...layout });
     // Every node has a drawn position from the start, so nothing scheduled before
     // the first frame (labels, reference marks) ever sees an undefined one.
     for (const n of nodes) {
@@ -651,6 +674,7 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
     simulation.on('tick', drawPositions);
     landscapeReady = false;
     buildElements();
+    for (const n of nodes) n.el?.classList.toggle('is-pinned', Boolean(n.pinned));
     applyState();
 
     if (animate && previous.size) {
@@ -817,9 +841,19 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
   }
 
   function releaseNode(n) {
-    n.fx = null;
-    n.fy = null;
+    if (!n.pinned) {
+      n.fx = null;
+      n.fy = null;
+    }
     simulation.alphaTarget(0);
+  }
+
+  /** The admin dropped a piece: it stays where it was put, and the editor records it. */
+  function placeNode(n) {
+    n.pinned = true;
+    n.el?.classList.add('is-pinned');
+    simulation.alphaTarget(0);
+    editing?.onPlace?.(n.id, { x: n.fx, y: n.fy });
   }
 
   svg.addEventListener('pointerdown', (e) => {
@@ -836,10 +870,27 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
     const r = n ? null : refFrom(e.target);
     if (!r && !refCard.contains(e.target) && cardPinned) hideRefCard(true);
     // A press on a reference mark is a tap unless it moves; then it pans like the background.
+    const river = editing?.tool === 'erase' ? e.target.closest?.('[data-river]')?.dataset.river : null;
+    if (editing?.tool === 'paint' && !n) {
+      // The admin paints a river: the stroke follows the pointer until it lifts.
+      gesture = { type: 'paint', points: [toMap(p)], last: p };
+      drawStroke(gesture.points);
+      return;
+    }
+    if (river) {
+      gesture = { type: 'erase', river };
+      return;
+    }
     gesture = n
-      ? { type: 'node', node: n, start: p, dragging: false }
+      ? { type: 'node', node: n, start: p, t0: { ...t }, dragging: false }
       : { type: 'pan', start: p, t0: { ...t }, moved: false, ref: r };
   });
+
+  function drawStroke(points) {
+    clear(paintLayer);
+    if (points.length < 2) return;
+    paintLayer.append(s('path', { class: 'paint-stroke', d: `M${points.map((q) => `${q.x * stretch.x},${q.y * stretch.y}`).join(' L')}` }));
+  }
 
   svg.addEventListener('pointermove', (e) => {
     if (!pointers.has(e.pointerId)) {
@@ -873,9 +924,21 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
       if (Math.hypot(dx, dy) > 3) gesture.moved = true;
       t = { k: t.k, x: gesture.t0.x + dx, y: gesture.t0.y + dy };
       applyTransform();
+    } else if (gesture.type === 'paint') {
+      if (Math.hypot(p.x - gesture.last.x, p.y - gesture.last.y) < 3) return;
+      gesture.last = p;
+      gesture.points.push(toMap(p));
+      drawStroke(gesture.points);
     } else if (gesture.type === 'node') {
       const dist = Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y);
       if (!gesture.dragging && dist > 5) {
+        if (editing?.tool !== 'move') {
+          // Only the admin, in the map editor, moves pieces: for everyone else a drag pans the map.
+          gesture = { type: 'pan', start: gesture.start, t0: gesture.t0, moved: true };
+          t = { k: t.k, x: gesture.t0.x + p.x - gesture.start.x, y: gesture.t0.y + p.y - gesture.start.y };
+          applyTransform();
+          return;
+        }
         gesture.dragging = true;
         svg.classList.add('dragging');
         simulation.alphaTarget(0.25).restart();
@@ -896,9 +959,25 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
       gesture = pointers.size ? { type: 'pan', start: [...pointers.values()][0], t0: { ...t }, moved: true } : null;
       return;
     }
+    if (gesture?.type === 'paint') {
+      const points = gesture.points;
+      gesture = null;
+      clear(paintLayer);
+      const length = points.reduce((sum, q, i) => (i ? sum + Math.hypot(q.x - points[i - 1].x, q.y - points[i - 1].y) : 0), 0);
+      if (e.type === 'pointerup' && points.length >= 2 && length > 24) editing?.onPaint?.(points);
+      return;
+    }
+    if (gesture?.type === 'erase') {
+      if (e.type === 'pointerup') editing?.onErase?.(gesture.river);
+      gesture = null;
+      return;
+    }
     if (gesture?.type === 'node') {
-      if (gesture.dragging) releaseNode(gesture.node);
-      else if (e.type === 'pointerup') {
+      if (gesture.dragging) placeNode(gesture.node);
+      else if (editing && e.type === 'pointerup') {
+        // In the editor a tap names the piece instead of opening it.
+        showTooltip(gesture.node, e.clientX, e.clientY);
+      } else if (e.type === 'pointerup') {
         // On touch screens the tap's follow-up click would land on whatever the
         // reading panel just put under the finger; cancel it (see touchend below).
         if (e.pointerType === 'touch') swallowClick = true;
@@ -940,6 +1019,12 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
     },
     { passive: false },
   );
+
+  // In the editor, a double click on a placed piece lets the layout place it again.
+  nodeLayer.addEventListener('dblclick', (e) => {
+    const n = editing?.tool === 'move' ? nodeFrom(e.target) : null;
+    if (n?.pinned) editing.onRelease?.(n.id);
+  });
 
   nodeLayer.addEventListener('keydown', (e) => {
     const n = nodeFrom(e.target);
@@ -1006,7 +1091,24 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
     get transform() {
       return { ...t };
     },
-    positions: () => nodes.map((n) => ({ id: n.id, x: n.x, y: n.y })),
+    positions: () => nodes.map((n) => ({ id: n.id, x: n.x, y: n.y, pinned: Boolean(n.pinned) })),
+    /** The admin's themes, painted rivers and placed pieces changed: lay the map out again. */
+    setMapDoc(doc, { animate = true } = {}) {
+      if (index) setData(index, { animate, map: doc });
+      else mapDoc = { autoRivers: doc.autoRivers !== false, themes: doc.themes || [], rivers: doc.rivers || [], positions: doc.positions || {} };
+    },
+    /** The map editor: handlers, or null to close it. */
+    setEditing(next) {
+      editing = next;
+      svg.classList.toggle('is-editing', Boolean(next));
+      for (const tool of ['move', 'paint', 'erase']) svg.classList.toggle(`tool-${tool}`, next?.tool === tool);
+      if (!next) clear(paintLayer);
+    },
+    setTool(tool) {
+      if (!editing) return;
+      editing.tool = tool;
+      for (const name of ['move', 'paint', 'erase']) svg.classList.toggle(`tool-${name}`, tool === name);
+    },
     particlePeriod: PARTICLE_PERIOD,
   };
 }

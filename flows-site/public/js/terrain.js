@@ -18,30 +18,49 @@ const TAU = Math.PI * 2;
 export const CURVE = 0.13; // must match map.js: paths follow the same gentle bow as the network's ties
 
 export const PLATEAU = {
-  base: 34, // radius of a plateau with no links, in map units
-  perLink: 7, // ... grows with the square root of its links
-  maxShare: 0.36, // never more than this share of the distance to the nearest neighbour
-  min: 18,
+  base: 20, // radius of a plateau with no words (a piece that only links elsewhere), in map units
+  perRootWord: 1.1, // ... grows with the square root of its word count: 150 words is 33, 2,500 is 75
+  max: 110,
+  min: 14,
 };
 
 // ---------------------------------------------------------------- plateaus
 
-/** Radius for each plateau: bigger for well-linked pieces, never touching a neighbour. */
+/** The radius a piece of this many words would like, given room. */
+export const wantedRadius = (words) => Math.min(PLATEAU.max, PLATEAU.base + PLATEAU.perRootWord * Math.sqrt(Math.max(0, words || 0)));
+
+/**
+ * The room a piece needs around it in the layout, so its plateau can reach its
+ * wanted size: two neighbours at least room(a) + room(b) apart can both be full size.
+ */
+export const plateauRoom = (words) => wantedRadius(words) / 0.72;
+
+/**
+ * Radius for each plateau (nodes: { id, x, y, words }): bigger for longer pieces,
+ * never touching a neighbour. Where two plateaus are too close for both to be
+ * full size, they share the gap in proportion to the size each wants.
+ * With outlines reaching 1.28R, R(a) + R(b) <= 0.72 d keeps a clear gap.
+ */
 export function plateauRadii(nodes) {
   const out = new Map();
+  const wanted = new Map(nodes.map((n) => [n.id, wantedRadius(n.words)]));
   for (const a of nodes) {
-    let nearest = Infinity;
-    for (const b of nodes) if (a !== b) nearest = Math.min(nearest, Math.hypot(a.x - b.x, a.y - b.y));
-    const wanted = PLATEAU.base + PLATEAU.perLink * Math.sqrt(a.degree || 0);
-    out.set(a.id, Math.max(PLATEAU.min, Math.min(wanted, nearest * PLATEAU.maxShare)));
+    const wa = wanted.get(a.id);
+    let r = wa;
+    for (const b of nodes) {
+      if (a === b) continue;
+      const wb = wanted.get(b.id);
+      r = Math.min(r, Math.hypot(a.x - b.x, a.y - b.y) * 0.72 * (wa / (wa + wb)));
+    }
+    out.set(a.id, Math.max(PLATEAU.min, r));
   }
   return out;
 }
 
 /**
  * A sprawling outline: a circle of radius R pushed in and out by three seeded
- * waves. radiusAt(angle) stays within 0.72R..1.28R, so with radii capped at
- * 0.36 of the gap to the nearest neighbour, plateaus never meet.
+ * waves. radiusAt(angle) stays within 0.72R..1.28R, so with neighbouring radii
+ * summing to at most 0.72 of the gap between them, plateaus never meet.
  */
 export function plateauShape(id, R) {
   const rnd = seededRandom(hash32(id, 0x5bd1e995));
@@ -442,6 +461,88 @@ export function riverOutline(river) {
     right.push({ x: p.x - (nx * widths[i]) / 2, y: p.y - (ny * widths[i]) / 2 });
   });
   return [...left, ...right.reverse()];
+}
+
+/** The nearest point to (x, y) on a polyline [{x, y}]: { x, y, d } (d = distance). */
+export function nearestOnPath(points, x, y) {
+  let best = { x: points[0].x, y: points[0].y, d: Math.hypot(points[0].x - x, points[0].y - y) };
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / len2));
+    const px = a.x + dx * t;
+    const py = a.y + dy * t;
+    const d = Math.hypot(px - x, py - y);
+    if (d < best.d) best = { x: px, y: py, d };
+  }
+  return best;
+}
+
+/** Keeps the points of a hand-drawn line that matter (Ramer–Douglas–Peucker). */
+export function simplifyPath(points, tolerance = 2.5) {
+  if (points.length < 3) return points.slice();
+  const keep = new Uint8Array(points.length);
+  keep[0] = keep[points.length - 1] = 1;
+  const stack = [[0, points.length - 1]];
+  while (stack.length) {
+    const [i, j] = stack.pop();
+    const a = points[i];
+    const b = points[j];
+    let far = -1;
+    let farD = tolerance;
+    for (let k = i + 1; k < j; k++) {
+      const d = nearestOnPath([a, b], points[k].x, points[k].y).d;
+      if (d > farD) {
+        farD = d;
+        far = k;
+      }
+    }
+    if (far > 0) {
+      keep[far] = 1;
+      stack.push([i, far], [far, j]);
+    }
+  }
+  return points.filter((_, k) => keep[k]);
+}
+
+/**
+ * A river the admin painted: the stroke simplified, smoothed (Chaikin) and
+ * resampled every few units, widening gently from source to mouth like the
+ * map's own rivers. points: [{x, y}] in drawn coordinates. Returns { points, widths }.
+ */
+export function paintedRiver(points, { step = 6, from = 3.2, to = 8.5 } = {}) {
+  let pts = simplifyPath(points, 2.5);
+  for (let round = 0; round < 3 && pts.length > 2; round++) {
+    const next = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      next.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+    }
+    next.push(pts[pts.length - 1]);
+    pts = next;
+  }
+  // Even spacing, so the bank, the ripples and the bridges look the same along the whole river.
+  const out = [pts[0]];
+  let carry = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    let t = step - carry;
+    while (t <= len) {
+      out.push({ x: a.x + ((b.x - a.x) * t) / len, y: a.y + ((b.y - a.y) * t) / len });
+      t += step;
+    }
+    carry = len - (t - step);
+  }
+  const last = pts[pts.length - 1];
+  if (Math.hypot(out[out.length - 1].x - last.x, out[out.length - 1].y - last.y) > step * 0.4) out.push(last);
+  const n = Math.max(1, out.length - 1);
+  return { points: out, widths: out.map((_, i) => from + (to - from) * (i / n) ** 0.7) };
 }
 
 /**

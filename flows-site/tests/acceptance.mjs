@@ -419,6 +419,7 @@ try {
 
   // ---------------------------------------------------------------- 9. phones, dark mode, reduced motion
   const phone = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, colorScheme: 'dark', reducedMotion: 'reduce' });
+  await phone.clock.setFixedTime(new Date(2026, 11, 22, 22, 30)); // night by the device's clock
   const mob = await phone.newPage();
   watch(mob, 'phone');
   await mob.goto(BASE + '/');
@@ -476,9 +477,11 @@ try {
   const unmoved = await rp.evaluate(async () => {
     const G = await import('/js/graph.js');
     const L = await import('/js/layout.js');
+    const T = await import('/js/terrain.js');
     const { articles, flows } = await (await fetch('/api/graph?fresh=1')).json();
     const index = G.buildIndex(articles, flows);
-    const nodes = articles.map((a) => ({ id: a.id, r: G.nodeRadius(G.degree(index, a.id)) })).sort((a, b) => (a.id < b.id ? -1 : 1));
+    // Each piece keeps the room its plateau needs, from its word count.
+    const nodes = articles.map((a) => ({ id: a.id, r: G.nodeRadius(G.degree(index, a.id)), room: T.plateauRoom(a.words) })).sort((a, b) => (a.id < b.id ? -1 : 1));
     const wrap = document.querySelector('.map-wrap');
     const aspect = wrap.clientWidth / wrap.clientHeight;
     L.settle(L.createSimulation(nodes, index, { portrait: aspect < 1, aspect }));
@@ -656,8 +659,8 @@ try {
     JSON.stringify(counts.villageSizes),
   );
 
-  const terrainOk = () =>
-    pl.evaluate(() => {
+  const terrainOk = (page = pl) =>
+    page.evaluate(() => {
       const land = window.__flows.map.landscape();
       const inside = (poly, x, y) => {
         let hit = false;
@@ -759,16 +762,42 @@ try {
   await pPop.close();
   await pl.mouse.move(5, 400);
 
-  // Dragging a plateau: paths and mountains are rebuilt around its new place.
+  // Only the admin moves pieces: for a reader, dragging a plateau pans the whole map.
   const beforeDrag = await terrainOk();
   const dragBox = await pl.locator('.plateau[data-id="sample0009"] .grass').boundingBox();
   await pl.mouse.move(dragBox.x + dragBox.width / 2, dragBox.y + dragBox.height * 0.25);
   await pl.mouse.down();
   await pl.mouse.move(dragBox.x + dragBox.width / 2 + 60, dragBox.y + dragBox.height * 0.25 + 40, { steps: 8 });
   await pl.mouse.up();
-  await pl.waitForFunction(() => !document.querySelector('svg.map').classList.contains('landscape-moving'), null, { timeout: 15000 });
-  const afterDrag = await terrainOk();
-  check('Dragging a plateau regrows the land around it, still clear of plateaus and paths', afterDrag.json !== beforeDrag.json && afterDrag.onPlateau === 0 && afterDrag.inValley === 0);
+  await pl.waitForTimeout(300);
+  const pannedBox = await pl.locator('.plateau[data-id="sample0009"] .grass').boundingBox();
+  check(
+    'A reader dragging a plateau pans the map; the plateau stays where it is on the land',
+    (await terrainOk()).json === beforeDrag.json && Math.abs(pannedBox.x - dragBox.x - 60) < 3 && Math.abs(pannedBox.y - dragBox.y - 40) < 3,
+    `moved ${(pannedBox.x - dragBox.x).toFixed(0)},${(pannedBox.y - dragBox.y).toFixed(0)}`,
+  );
+
+  // The admin, in the map editor: dragging places the piece, and the land regrows around it.
+  const ectx = await freshContext({ viewport: { width: 1280, height: 800 } });
+  await ectx.addInitScript((k) => sessionStorage.setItem('tf-admin-key', k), ADMIN);
+  const ed = await ectx.newPage();
+  watch(ed, 'editor');
+  await ed.goto(BASE + '/?edit');
+  await ed.waitForSelector('.map-editor');
+  await ed.click('#layer-plateau');
+  await ed.waitForSelector('.plateau');
+  await ed.waitForTimeout(400);
+  const edBefore = await terrainOk(ed);
+  const edBox = await ed.locator('.plateau[data-id="sample0009"] .grass').boundingBox();
+  await ed.mouse.move(edBox.x + edBox.width / 2, edBox.y + edBox.height * 0.25);
+  await ed.mouse.down();
+  await ed.mouse.move(edBox.x + edBox.width / 2 - 70, edBox.y + edBox.height * 0.25 + 50, { steps: 8 });
+  await ed.mouse.up();
+  await ed.waitForFunction(() => !document.querySelector('svg.map').classList.contains('landscape-moving'), null, { timeout: 15000 });
+  const edAfter = await terrainOk(ed);
+  check('In the map editor, dragging a plateau regrows the land around it, still clear of plateaus and paths', edAfter.json !== edBefore.json && edAfter.onPlateau === 0 && edAfter.inValley === 0);
+  check('…and the editor counts it as placed by hand, not yet saved', (await ed.locator('.me-count').textContent()).startsWith('1 placed') && /Unsaved/.test(await ed.locator('.map-editor .form-status').textContent()));
+  await ectx.close();
 
   // The switch, remembered across visits.
   await pl.click('#layer-network');
@@ -782,6 +811,7 @@ try {
 
   // Night, phones, reduced motion.
   const pnight = await freshContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, colorScheme: 'dark', reducedMotion: 'reduce' });
+  await pnight.clock.setFixedTime(new Date(2026, 11, 22, 23, 15));
   const pn = await pnight.newPage();
   watch(pn, 'plateau-phone');
   await pn.goto(BASE + '/');
@@ -840,7 +870,14 @@ try {
   const r0 = await railState();
   check('The article’s scroll rail has the shepherd at the top and “+1” at the bottom', r0.at < 0.1 && r0.label.startsWith('+1') && !r0.goal.includes('is-reached') && r0.scrollbar === 'none', JSON.stringify(r0));
   check('The shepherd on the rail wears the reader’s outfit', (await sp.locator('.rail-thumb .shepherd-avatar .sh-hat').count()) > 0);
+  // Straight to the bottom is faster than 333 words a minute: no animal yet.
   await scrollTo(1);
+  await sp.waitForTimeout(1500);
+  const rushed = await sp.evaluate(() => ({ herd: document.querySelector('#herd-count').textContent, goal: document.querySelector('.rail-goal').className, notice: document.querySelector('#notice')?.textContent || '' }));
+  check('Skimming to the end too fast (over 333 words a minute) earns no animal yet', rushed.herd === '0' && rushed.goal.includes('is-waiting') && rushed.notice.includes('333'), JSON.stringify(rushed));
+  // A minute of reading later (the piece is 163 words), the animal joins.
+  const spendMinute = () => sp.evaluate(() => (window.__flows.state.reading.activeMs += 60000));
+  await spendMinute();
   await sp.waitForFunction(() => document.querySelector('#herd-count').textContent === '1');
   const lit = await sp.evaluate(() => ({
     goal: document.querySelector('.rail-goal').className,
@@ -885,6 +922,7 @@ try {
   await sp.waitForTimeout(400);
   const back = await shepherdAt();
   check('Scrolling back up walks the shepherd back', Math.hypot(back.x - start.x, back.y - start.y) < Math.hypot(mid.x - start.x, mid.y - start.y));
+  await spendMinute();
   await scrollTo(1);
   await sp.waitForFunction(() => document.querySelector('#herd-count').textContent === '2');
   const arrived = await shepherdAt();
@@ -952,6 +990,8 @@ try {
   await sp.locator('#shepherd-card form button[type=submit]').click();
   await sp.waitForFunction(() => document.querySelector('#shepherd-button .sp-name')?.textContent === 'Ewe Tester');
   check('A reader can create a shepherd with a username and passphrase', (await sp.locator('#herd-count').textContent()) === '2');
+  const byKind = await sp.$$eval('#shepherd-card .sp-herd .sp-animal', (els) => els.map((el) => ({ svg: Boolean(el.querySelector('svg')), n: Number(el.querySelector('.sp-times').textContent.replace('×', '')) })));
+  check('The shepherd panel shows each kind of animal with “×n”', byKind.length >= 3 && byKind.every((k) => k.svg) && byKind.reduce((sum, k) => sum + k.n, 0) === 2, JSON.stringify(byKind));
   // The outfit: a flat cap and a loch-blue tunic, on the map and in the panel.
   await sp.locator('.sp-hat', { hasText: 'Flat cap' }).click();
   await sp.locator('.sp-swatch[aria-label="Tunic: Loch blue"]').click();
@@ -1008,6 +1048,7 @@ try {
   await sp.goto(BASE + '/a/sample0001');
   await sp.waitForSelector('.read-on');
   check('In the network view the shepherd stays off the map', await sp.locator('.shepherd-layer').isHidden());
+  await spendMinute();
   await sp.evaluate(() => {
     const b = document.querySelector('#drawer-body');
     b.scrollTop = b.scrollHeight;
@@ -1015,6 +1056,81 @@ try {
   await sp.waitForFunction(() => document.querySelector('#herd-count').textContent === '3');
   check('Reading to the end in the network view still adds an animal', true);
   await sctx.close();
+
+  // ---------------------------------------------------------------- 15. day and night, the key, the admin's map
+  const dctx = await freshContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
+  await dctx.clock.setFixedTime(new Date(2026, 11, 22, 12, 0));
+  const dn = await dctx.newPage();
+  watch(dn, 'day-night');
+  await dn.goto(BASE + '/');
+  await dn.waitForSelector('.node');
+  const themeNow = () => dn.evaluate(() => ({ theme: document.documentElement.dataset.theme, label: document.querySelector('#theme-toggle').textContent, stored: localStorage.getItem('tf-theme') }));
+  const noon = await themeNow();
+  check('At noon on the device’s clock the map is in day mode (whatever the system setting)', noon.theme === 'light' && noon.label === 'Night' && !noon.stored, JSON.stringify(noon));
+  await dn.click('#theme-toggle');
+  const switched = await themeNow();
+  const until = JSON.parse(switched.stored || '{}').until;
+  check('Switching to night lasts until the next change on the clock (19:00)', switched.theme === 'dark' && switched.label === 'Day' && until === new Date(2026, 11, 22, 19, 0).getTime(), JSON.stringify(switched));
+  await dctx.clock.setFixedTime(new Date(2026, 11, 22, 19, 30));
+  await dn.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const evening = await themeNow();
+  check('…and at 19:30 the clock is in charge again: night, with no switch remembered', evening.theme === 'dark' && !evening.stored, JSON.stringify(evening));
+  await dctx.clock.setFixedTime(new Date(2026, 11, 23, 7, 5));
+  await dn.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  check('At 07:05 the next morning it is day again', (await themeNow()).theme === 'light');
+  // The key starts closed.
+  const keyState = () => dn.evaluate(() => ({ expanded: document.querySelector('#legend-toggle').getAttribute('aria-expanded'), hidden: document.querySelector('#legend-body').hidden }));
+  const key0 = await keyState();
+  await dn.click('#legend-toggle');
+  const key1 = await keyState();
+  check('The key is closed at first and opens when pressed', key0.expanded === 'false' && key0.hidden && key1.expanded === 'true' && !key1.hidden, JSON.stringify([key0, key1]));
+  await dctx.close();
+
+  // The admin's map: themes, a painted river, placed pieces.
+  const mapNow = async () => (await json('/api/admin/map', { headers: { 'x-admin-key': ADMIN } })).body;
+  const m0 = await mapNow();
+  const noKey = await json('/api/admin/map', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(m0) });
+  check('Only the admin can change the map', noKey.status === 401, String(noKey.status));
+  const riverPts = Array.from({ length: 30 }, (_, i) => [-300 + i * 20, 40 * Math.sin(i / 4)]);
+  const saved = await adminPost('/api/admin/map', { ...m0, themes: [{ id: 'th0cities', name: 'Cities' }, { id: 'th0maps', name: 'maps' }], rivers: [{ id: 'rv0cities', theme: 'th0cities', points: riverPts }], positions: { sample0002: [200, -150] } }, 'PUT');
+  check('The admin saves themes, a painted river and a placed piece', saved.status === 200 && saved.body.rev === m0.rev + 1 && saved.body.themes[0].name === 'cities', JSON.stringify(saved.body).slice(0, 200));
+  const stale = await adminPost('/api/admin/map', m0, 'PUT');
+  check('A save from an out-of-date copy is refused, not overwritten', stale.status === 409, String(stale.status));
+  const badRiver = await adminPost('/api/admin/map', { ...saved.body, rivers: [{ id: 'rv0x', theme: 'nope', points: riverPts }] }, 'PUT');
+  check('A river must belong to a theme', badRiver.status === 400);
+  const mctx = await freshContext({ viewport: { width: 1280, height: 800 } });
+  const mp = await mctx.newPage();
+  watch(mp, 'painted');
+  await mp.goto(BASE + '/?fresh');
+  await mp.click('#layer-plateau');
+  await mp.waitForSelector('.river.is-painted');
+  const painted = await mp.evaluate(() => {
+    const pos = Object.fromEntries(window.__flows.map.positions().map((p) => [p.id, p]));
+    return { name: document.querySelector('.river-name-text')?.textContent, placed: pos.sample0002, painted: document.querySelectorAll('.river.is-painted').length };
+  });
+  check('Readers see the painted river, named after its theme', painted.painted === 1 && painted.name === 'cities', JSON.stringify(painted));
+  check('…and the placed piece exactly where the admin put it', painted.placed.pinned && painted.placed.x === 200 && painted.placed.y === -150, JSON.stringify(painted.placed));
+  const nearRiver = await mp.evaluate(async (pts) => {
+    const { nearestOnPath } = await import('/js/terrain.js');
+    const river = pts.map(([x, y]) => ({ x, y }));
+    return window.__flows.map.positions().map((p) => ({ id: p.id, cities: window.__flows.state.index.byId.get(p.id).tags.includes('cities'), d: nearestOnPath(river, p.x, p.y).d }));
+  }, riverPts);
+  const themed = nearRiver.filter((n) => n.cities);
+  check('Pieces tagged with the theme settle in its valley, beside the river', themed.length === 4 && themed.every((n) => n.d > 30 && n.d < 140), themed.map((n) => n.d.toFixed(0)).join(','));
+  check('No piece sits on the water', nearRiver.every((n) => n.id === 'sample0002' || n.d > 30), nearRiver.map((n) => n.d.toFixed(0)).join(','));
+  await mp.goto(BASE + '/submit');
+  await mp.waitForSelector('.theme-picker');
+  await mp.click('.theme-chip:has-text("maps")');
+  const tagsWithTheme = await mp.inputValue('input[name=tags]');
+  await mp.click('.theme-chip:has-text("maps")');
+  check('Writers pick themes as tags in the form (and can take them off again)', tagsWithTheme === 'maps, ' && (await mp.inputValue('input[name=tags]')) === '', JSON.stringify(tagsWithTheme));
+  await mctx.close();
+  const renamed = await adminPost('/api/admin/map', { ...saved.body, themes: [{ id: 'th0cities', name: 'city life' }, { id: 'th0maps', name: 'maps' }] }, 'PUT');
+  const afterRename = (await json('/api/graph?fresh=1')).body.articles;
+  check('Renaming a theme renames the tag on its pieces', renamed.status === 200 && afterRename.filter((a) => a.tags.includes('city life')).length === 4 && !afterRename.some((a) => a.tags.includes('cities')));
+  // Put the map back as it was.
+  const back1 = await adminPost('/api/admin/map', { ...renamed.body, themes: [{ id: 'th0cities', name: 'cities' }, { id: 'th0maps', name: 'maps' }] }, 'PUT');
+  await adminPost('/api/admin/map', { rev: back1.body.rev, autoRivers: true, themes: [], rivers: [], positions: {} }, 'PUT');
 
   // ---------------------------------------------------------------- 10. rate limit (not stored in D1)
   let limited = false;

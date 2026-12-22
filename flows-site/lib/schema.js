@@ -21,7 +21,8 @@ export const SCHEMA = [
   sample       INTEGER NOT NULL DEFAULT 0,      -- 1 for the shipped sample articles
   created_at   TEXT NOT NULL,                   -- YYYY-MM-DD
   updated_at   TEXT,                            -- YYYY-MM-DD of the last approved edit
-  account      TEXT                             -- the shepherd account that signed it (accounts.id), if any
+  account      TEXT,                            -- the shepherd account that signed it (accounts.id), if any
+  words        INTEGER                          -- words in the body (sizes its plateau); see public/js/words.js
 )`,
   `CREATE INDEX IF NOT EXISTS articles_status ON articles (status)`,
   // Connections between pieces. Each runs from the piece connected to (source)
@@ -103,6 +104,7 @@ export const MIGRATIONS = [
   { check: 'SELECT refs FROM revisions LIMIT 0', apply: 'ALTER TABLE revisions ADD COLUMN refs TEXT' },
   { check: 'SELECT kind FROM flows LIMIT 0', apply: "ALTER TABLE flows ADD COLUMN kind TEXT NOT NULL DEFAULT 'builds_on'" },
   { check: 'SELECT account FROM articles LIMIT 0', apply: 'ALTER TABLE articles ADD COLUMN account TEXT' },
+  { check: 'SELECT words FROM articles LIMIT 0', apply: 'ALTER TABLE articles ADD COLUMN words INTEGER' },
 ];
 
 /** Leftovers from earlier versions, removed on start-up (each is safe to repeat). */

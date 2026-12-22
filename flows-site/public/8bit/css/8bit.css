@@ -705,12 +705,6 @@ input[type='radio'] {
   fill: var(--px-rim);
   stroke: none;
 }
-.px-cliff {
-  fill: var(--px-cliff);
-}
-.px-cliff-foot {
-  fill: var(--px-cliff-foot);
-}
 .px-ring {
   fill: transparent;
 }
@@ -1099,9 +1093,21 @@ input[type='radio'] {
 .legend-title {
   font-size: 8px;
   color: var(--ink);
+}
+.legend-title[aria-expanded='true'] {
   border-bottom: 3px solid var(--ink);
   padding-bottom: 5px;
   margin-bottom: 4px;
+}
+.legend-title::after {
+  content: '▶';
+  font-size: 8px;
+}
+.legend-title[aria-expanded='true']::after {
+  content: '▼';
+}
+.legend:not(.is-open) {
+  padding: 6px 10px;
 }
 .legend-count {
   border-top: 3px dotted var(--ink-3);
@@ -1132,9 +1138,6 @@ input[type='radio'] {
   fill: var(--px-grass);
   stroke: var(--px-rim);
   stroke-width: 1;
-}
-.lg-px-cliff {
-  fill: var(--px-cliff);
 }
 .lg-px-path {
   fill: var(--px-path);
@@ -1441,6 +1444,12 @@ input[type='radio'] {
 .rail-thumb .shepherd-avatar {
   filter: none;
 }
+.rail-goal.is-waiting:not(.is-reached) {
+  border-image: none;
+  border: 3px solid var(--down);
+  color: var(--down);
+  animation: px-blink 1s steps(1) infinite;
+}
 
 /* ---------- the shepherd panel: a game HUD ---------- */
 
@@ -1546,6 +1555,17 @@ input[type='radio'] {
 .sp-head .shepherd-avatar {
   border: 3px solid var(--ink);
   background: var(--px-low);
+}
+.sp-herd {
+  border: 3px solid var(--ink);
+  background: var(--px-low);
+}
+.sp-animal {
+  padding: 2px 6px;
+  background: var(--panel);
+  font-family: var(--pixel);
+  font-size: 9px;
+  font-size-adjust: none;
 }
 .shepherd-card h3 {
   font-size: 8px;
@@ -1767,4 +1787,67 @@ input[type='radio'] {
   .px-sails-b {
     display: none;
   }
+}
+
+/* --- the admin's painted rivers: their names in pixel capitals ---------------------- */
+.river-name-text {
+  font: calc(11px / var(--k)) / 1 var(--pixel);
+  font-style: normal;
+  font-size-adjust: none;
+  letter-spacing: 0.12em;
+  fill: var(--px-water-bank);
+  stroke: var(--px-grass);
+  stroke-width: calc(4px / var(--k));
+  stroke-linejoin: miter;
+}
+.paint-stroke {
+  stroke: var(--px-water);
+  stroke-width: 8;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+  stroke-opacity: 0.75;
+}
+
+/* --- the map editor (admin only) ---------------------------------------------------- */
+.map-editor {
+  border: 4px solid transparent;
+  border-image: var(--frame) 4 / 4px;
+  background-clip: padding-box;
+  box-shadow: var(--lift);
+  font-family: var(--read);
+  font-size-adjust: none;
+  font-size: 14px;
+}
+.map-editor h2 {
+  font: 11px var(--pixel);
+  font-size-adjust: none;
+}
+.map-editor .hint,
+.map-editor .form-status,
+.me-count,
+.me-check {
+  font-family: var(--read);
+  font-size-adjust: none;
+  font-size: 13px;
+}
+.me-tool {
+  font: 9px var(--pixel);
+  font-size-adjust: none;
+  border-width: 2px;
+  border-color: var(--ink);
+}
+.me-row select,
+.me-row input[type='text'] {
+  font-family: var(--read);
+  font-size-adjust: none;
+  font-size: 14px;
+  border-width: 2px;
+  border-color: var(--ink);
+}
+.theme-chip::before {
+  content: '~';
+  color: var(--px-water-bank);
+}
+:root[data-theme='dark'] .river-name-text {
+  fill: #a8e4fc;
 }
