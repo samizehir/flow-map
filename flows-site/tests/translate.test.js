@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { answerText, chunkMarkdown, MODELS, parseKeyed, tidy, translateArticle, translateGraph, translateTexts } from '../lib/translate.js';
+import { tomlSections } from './helpers/toml.js';
 import { validateArticle } from '../lib/validate.js';
 import { TR } from '../public/js/i18n-tr.js';
 import { KINDS } from '../public/js/connections.js';
@@ -201,17 +202,7 @@ test('a piece’s language is English unless it says Turkish', () => {
 });
 
 test('production repeats the local bindings and variables, and only it has Workers AI', () => {
-  const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-  // Each [section] (or [[table]]) with its settings, comments and blank lines dropped.
-  const sections = {};
-  let current = '';
-  for (const raw of toml.split('\n')) {
-    const line = raw.replace(/\s+#.*$|^#.*$/, '').trim();
-    if (!line) continue;
-    const header = line.match(/^\[\[?([^\]]+)\]\]?$/);
-    if (header) current = header[1];
-    else (sections[current] ||= []).push(line);
-  }
+  const sections = tomlSections(new URL('../wrangler.toml', import.meta.url));
   const sorted = (name) => [...(sections[name] || [])].sort();
   assert.ok(sorted('vars').some((l) => l.startsWith('SITE_NAME')));
   assert.deepEqual(sorted('env.production.vars'), sorted('vars'));

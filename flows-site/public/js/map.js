@@ -295,7 +295,8 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
   function reshapeLandscape() {
     clearTimeout(reshapeTimer);
     reshapeTimer = null;
-    if (!plateauOn() || !nodes.length) return;
+    // A blank map still draws its painted rivers, so the admin can lay out the land before the first piece.
+    if (!plateauOn()) return;
     plateau.shapePlateaus(nodes, index);
     landscapeReady = true;
     placeRefs();
@@ -756,7 +757,7 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
 
   function fit({ ids = null, duration = 450, maxK = 1.6 } = {}) {
     const list = ids ? nodes.filter((n) => ids.has(n.id)) : nodes;
-    if (!list.length) return;
+    if (!list.length && (ids || nodes.length)) return;
     const area = visibleArea();
     const pad = Math.max(16, Math.min(60, area.w * 0.07, area.h * 0.07));
     const labelRoom = Math.min(90, area.w * 0.18); // screen pixels kept free on the right for labels
@@ -772,6 +773,17 @@ export function createMap(container, { onSelect, onSourceOpen = () => {}, insets
       maxX = Math.max(maxX, n.px + r);
       minY = Math.min(minY, n.py - r);
       maxY = Math.max(maxY, n.py + r);
+    }
+    if (!list.length) {
+      // A blank map: frame the middle, where the first pieces will settle, and any rivers painted for them.
+      [minX, maxX, minY, maxY] = [-450, 450, -300, 300];
+      for (const r of plateauOn() ? drawnRivers() : [])
+        for (const q of r.points) {
+          minX = Math.min(minX, q.x - 40);
+          maxX = Math.max(maxX, q.x + 40);
+          minY = Math.min(minY, q.y - 40);
+          maxY = Math.max(maxY, q.y + 40);
+        }
     }
     const room = onPlateaus ? 0 : labelRoom;
     const k = clampK(Math.min((area.w - pad * 2 - room) / (maxX - minX || 1), (area.h - pad * 2) / (maxY - minY || 1), maxK));

@@ -1,0 +1,9 @@
+{
+  "name": "pondering-on-plateaus",
+  "private": true,
+  "description": "The official Pondering on Plateaus: the code of ../flows-site with its own settings (see README.md).",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs && ../flows-site/node_modules/.bin/wrangler pages dev --port 8789"
+  }
+}

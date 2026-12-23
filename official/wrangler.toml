@@ -1,0 +1,54 @@
+# Cloudflare Pages configuration for the official Pondering on Plateaus
+# (https://pondering-on-plateaus.pages.dev): the same site as flows-site/,
+# with its own empty database and no sample pieces.
+#
+# The code is not kept here: on every deploy, `node build.mjs` copies public/,
+# functions/ and lib/ from ../flows-site, so both sites always run the same
+# code. Only the settings below differ.
+#
+# Secrets (ADMIN_KEY, TURNSTILE_SECRET, SIGNING_SECRET) never go in this file;
+# they are set on the Cloudflare Pages project "pondering-on-plateaus".
+#
+# The top part is for local development; [env.production] is the live site,
+# the same settings plus Workers AI. Settings under an environment are not
+# inherited from the top, so keep the two blocks the same (a test checks this,
+# and that every setting of flows-site/wrangler.toml is here too).
+
+name = "pondering-on-plateaus"
+compatibility_date = "2025-11-01"
+pages_build_output_dir = "./public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pondering-on-plateaus"
+database_id = "aa1bf542-c344-4bcd-8105-ea1401ec8893"
+
+[vars]
+SITE_NAME = "Pondering on Plateaus"
+TURNSTILE_SITE_KEY = "0x4AAAAAAG9TwUmquuQbZ7ZT"
+# Mixed into every signature. Set once and never change it, or every existing mark changes.
+SITE_SALT = "pondering-on-plateaus:v1"
+# "false" closes the public submit form (the admin can still publish).
+SUBMISSIONS_OPEN = "true"
+# Public submissions allowed per connection per hour.
+SUBMIT_LIMIT_PER_HOUR = "5"
+# A blank canvas: no sample pieces are added to the empty database.
+SEED_SAMPLES = "false"
+
+# --- the live site -------------------------------------------------------------
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "pondering-on-plateaus"
+database_id = "aa1bf542-c344-4bcd-8105-ea1401ec8893"
+
+[env.production.vars]
+SITE_NAME = "Pondering on Plateaus"
+TURNSTILE_SITE_KEY = "0x4AAAAAAG9TwUmquuQbZ7ZT"
+SITE_SALT = "pondering-on-plateaus:v1"
+SUBMISSIONS_OPEN = "true"
+SUBMIT_LIMIT_PER_HOUR = "5"
+SEED_SAMPLES = "false"
+
+[env.production.ai]
+binding = "AI"

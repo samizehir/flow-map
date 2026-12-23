@@ -1,0 +1,6 @@
+# Copied from ../flows-site by build.mjs on every deploy.
+public/
+functions/
+lib/
+.wrangler/
+.dev.vars

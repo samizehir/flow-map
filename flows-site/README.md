@@ -27,6 +27,11 @@ blue, everything downstream orange, related ideas green, and the rest fades.
 
 It runs entirely on Cloudflare's free tier: Pages (hosting), Pages Functions (API), D1 (database), Turnstile (spam check) and Workers AI (translation).
 
+**Two sites, one code.** This folder is the test site (<https://thought-flows.pages.dev>,
+with sample pieces). The official site (<https://pondering-on-plateaus.pages.dev>)
+starts as a blank canvas, with its own database, admin key and settings; it runs
+this same code, copied in on every deploy. See [`../official/README.md`](../official/README.md).
+
 ---
 
 ## Deploy it (no coding needed)
@@ -141,7 +146,7 @@ go live at once and the map flies to them.
 | Readers | reference marks | Hover a small square on the map to see the source and who cites it; click to open it in a new tab (on a phone, tap for the card). In a piece, `[1]` links open the reference, and the numbered list at the end has them all. **Filter → Layers** hides the marks. |
 | Authors | reader → **Edit or withdraw** | Logged in as the shepherd who signed the piece, nothing to enter; otherwise the pen name's passphrase. Proposes an edit (goes to the admin) or withdraws the piece (immediate). |
 | You | `/admin` | Approve / reject / edit / delete submissions, apply or discard proposed edits (with a line-by-line diff), unpublish or delete published pieces, remove or reload samples. **Map**: add, rename (the tag is renamed on every piece) and remove themes, switch the map's own rivers on or off, and open the **map editor**. **Shepherds** lists every account with its pieces and herd, shows a passphrase on request, and deletes accounts. |
-| You | `/?edit` (or `/8bit/?edit`), from **Map** on `/admin` | The **map editor**, in the tab where you entered the admin key. **Move pieces**: drag a piece to place it; double-click a placed piece to release it to the layout; **Pin all where they are** / **Release all**. **Paint a river**: choose a theme (or add one) and drag across the map; painting again replaces that theme's river. **Erase a river**: click a painted river. **The map's own rivers too** keeps or drops the automatic ones. Nothing changes for readers until **Save**. |
+| You | `/?edit` (or `/8bit/?edit`), from **Map** on `/admin` | The **map editor**, in the tab where you entered the admin key. **Move pieces**: drag a piece to place it; double-click a placed piece to release it to the layout; **Pin all where they are** / **Release all**. **Paint a river**: choose a theme (or add one) and drag across the map; painting again replaces that theme's river. **Erase a river**: click a painted river. **The map's own rivers too** keeps or drops the automatic ones. Nothing changes for readers until **Save**. On a blank map (no pieces yet) the editor shows the middle of the map, where the first pieces will settle, and draws the rivers you paint there, so the land can be laid out before anything is published. Opening the editor frames every piece beside its panel. |
 | Everyone | `/about` | Plain statement of what is and isn't collected. |
 | Everyone | `/8bit/` | **The 8-bit look**: the same pieces, shepherds and API, drawn as pixel art (NES-style palette, Press Start 2P and VT323 pixel fonts, IBM Plex Mono for reading). Pieces at `/8bit/a/<id>`, the form at `/8bit/submit`, About at `/8bit/about`. **8-bit** / **Classic** in the top bar (next to Night / Day) switches looks on the same page and is remembered in the browser: after choosing 8-bit, classic addresses (including shared `/a/<id>` links) open in 8-bit (`public/js/look.js`, `localStorage` `tf-look`). |
 

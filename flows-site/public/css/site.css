@@ -3903,6 +3903,10 @@ code.passphrase {
   font: 12px var(--mono);
   color: var(--ink-2);
 }
+/* The blank-map invitation would sit in the middle of the editor's canvas. */
+body.is-editing-map #empty {
+  display: none;
+}
 body.is-editing-map .shepherd-panel {
   display: none;
 }

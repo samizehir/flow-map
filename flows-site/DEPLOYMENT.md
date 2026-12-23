@@ -4,7 +4,27 @@
 guide is in [README.md](README.md#deploy-it-no-coding-needed); this file tracks
 this site's own deployment.
 
-## What's set up
+## The official site
+
+**<https://pondering-on-plateaus.pages.dev>**: a blank canvas (no sample pieces)
+for the real thing, running this folder's code with its own settings from
+[`../official`](../official/README.md).
+
+| What | Details |
+|---|---|
+| Pages project | `pondering-on-plateaus`, connected to GitHub `samizehir/flow-map`. Builds `main` from root directory `official` with build command `node build.mjs` (copies `public/`, `functions/` and `lib/` from `flows-site`), output `public`. Preview builds are **off**. So every merge into `main` redeploys **both** sites. |
+| D1 database | `pondering-on-plateaus`, ID `aa1bf542-c344-4bcd-8105-ea1401ec8893`, in `official/wrangler.toml`. Starts empty: `SEED_SAMPLES = "false"`. |
+| Turnstile widget | `Pondering on Plateaus`, Managed, hostname `pondering-on-plateaus.pages.dev`, site key `0x4AAAAAAG9TwUmquuQbZ7ZT`. |
+| Secrets (Production) | Its own `ADMIN_KEY`, `SIGNING_SECRET` and `TURNSTILE_SECRET`, set through the API; not the test site's. |
+| Workers AI | The same translation as the test site, under `[env.production.ai]` in `official/wrangler.toml`. |
+
+Content never crosses between the two sites. A unit test (`tests/official.test.js`)
+checks that `official/wrangler.toml` keeps every setting the test site has, with
+its own database, salt and Turnstile key, and that the build copies everything the
+server imports. `npm run test:blank` runs browser checks of the blank canvas
+against an empty local server (see `tests/blank-canvas.mjs`).
+
+## What's set up (the test site)
 
 | What | Details |
 |---|---|

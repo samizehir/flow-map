@@ -95,7 +95,10 @@ function drawerInsets() {
   // On phones the key and zoom strip take a band along the bottom: keep the map above it.
   const toggle = $('.layer-toggle');
   const chrome = mobile.matches ? Math.max(els.legend.offsetHeight, controls.offsetHeight + (toggle?.offsetHeight || 0) + 10) + 24 : 0;
-  if (els.drawer.hidden) return { top, right: 0, bottom: chrome };
+  // On wide screens the map editor's panel covers the right-hand side: frame the map beside it.
+  const editor = !mobile.matches && document.querySelector('.map-editor');
+  const right = editor ? Math.max(0, window.innerWidth - editor.getBoundingClientRect().left) : 0;
+  if (els.drawer.hidden) return { top, right, bottom: chrome };
   return mobile.matches ? { top, right: 0, bottom: els.drawer.offsetHeight } : { top, right: els.drawer.offsetWidth, bottom: 0 };
 }
 
@@ -713,6 +716,8 @@ async function startEditor() {
       },
       adminHref: '/admin',
     });
+    // Every piece in view beside the editor's panel.
+    map.fit({ duration: 0 });
   } catch (err) {
     state.editor = false;
     notice(err.message);

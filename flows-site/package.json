@@ -10,6 +10,7 @@
     "dev:fake-translator": "wrangler pages dev --binding TRANSLATOR=fake",
     "test": "node --test tests/*.test.js",
     "test:e2e": "node tests/acceptance.mjs",
+    "test:blank": "node tests/blank-canvas.mjs",
     "vendor": "node scripts/vendor.mjs",
     "schema": "node scripts/write-schema.mjs",
     "db:init:remote": "wrangler d1 execute thought-flows --remote --file=schema.sql",
