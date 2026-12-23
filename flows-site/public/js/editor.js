@@ -1,5 +1,8 @@
-// The map editor, for the admin only: open the map at /?edit (or /8bit/?edit)
-// in the tab where the admin key was entered on /admin.
+// The map editor, for the admin only: open the map at /?edit in the tab where
+// the admin key was entered on /admin. There is one map: classic and 8-bit are
+// two looks of the same pieces, positions, rivers and themes. The 8-bit /
+// Classic switch in the top bar changes the look while editing, and unsaved
+// changes come along (kept in this tab's sessionStorage until saved or discarded).
 //
 //   Move pieces   drag a piece to place it by hand; it stays there for every
 //                 reader. Double-click a placed piece to let the layout place it again.
@@ -12,12 +15,24 @@
 // lib/mapdoc.js; the admin key never leaves this tab's sessionStorage.
 
 import { api } from './api.js';
-import { h, clear, append } from './dom.js';
+import { h, clear, append, storage } from './dom.js';
 import { simplifyPath } from './terrain.js';
 
 const copy = (doc) => JSON.parse(JSON.stringify(doc));
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => (b % 36).toString(36)).join('');
 const round = (v) => Math.round(v * 10) / 10;
+
+// Unsaved work, carried across the switch between the two looks (same tab only).
+const session = storage('sessionStorage');
+const DRAFT = 'tf-map-draft';
+function readDraft(rev) {
+  try {
+    const draft = JSON.parse(session.get(DRAFT) || 'null');
+    return draft && draft.rev === rev ? draft : null; // a draft of an older map is dropped
+  } catch {
+    return null;
+  }
+}
 
 /**
  *   map: from createMap()      key: the admin key
@@ -27,23 +42,38 @@ const round = (v) => Math.round(v * 10) / 10;
  */
 export async function openEditor({ map, key, showPlateaus = () => {}, onSaved = () => {}, adminHref = '/admin' }) {
   let saved = await api.admin.map(key);
-  let doc = copy(saved);
+  const draft = readDraft(saved.rev);
+  let doc = draft ? draft.doc : copy(saved);
   let tool = 'move';
-  let theme = doc.themes.find((t) => !doc.rivers.some((r) => r.theme === t.id))?.id || doc.themes[0]?.id || '';
-  let status = '';
+  let theme = draft?.theme || doc.themes.find((t) => !doc.rivers.some((r) => r.theme === t.id))?.id || doc.themes[0]?.id || '';
+  let status = draft ? 'Your unsaved changes are still here.' : '';
 
   const panel = h('section', { class: 'map-editor', 'aria-label': 'Map editor' });
   document.body.append(panel);
   document.body.classList.add('is-editing-map');
 
   const dirty = () => JSON.stringify(doc) !== JSON.stringify(saved);
+  const keepDraft = () => (dirty() ? session.set(DRAFT, JSON.stringify({ rev: saved.rev, doc, tool, theme })) : session.remove(DRAFT));
+  // Switching looks (the 8-bit / Classic button) takes the unsaved changes along: no warning then.
+  let switchingLook = false;
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (e.target.closest?.('[data-look]')) {
+        keepDraft();
+        switchingLook = true;
+      }
+    },
+    true,
+  );
   window.addEventListener('beforeunload', (e) => {
-    if (dirty()) e.preventDefault();
+    if (dirty() && !switchingLook) e.preventDefault();
   });
 
   function changed({ relayout = true, animate = true } = {}) {
     status = '';
     if (relayout) map.setMapDoc(doc, { animate });
+    keepDraft();
     render();
   }
 
@@ -75,6 +105,7 @@ export async function openEditor({ map, key, showPlateaus = () => {}, onSaved = 
   };
   map.setEditing(handlers);
   map.setMapDoc(doc, { animate: false });
+  if (draft?.tool && draft.tool !== 'move') setTool(draft.tool);
 
   function setTool(next) {
     tool = next;
@@ -102,6 +133,7 @@ export async function openEditor({ map, key, showPlateaus = () => {}, onSaved = 
     try {
       saved = await api.admin.saveMap(key, doc);
       doc = copy(saved);
+      session.remove(DRAFT);
       status = 'Saved. Readers see the new map within a minute.';
       onSaved(saved);
     } catch (err) {
@@ -188,6 +220,10 @@ export async function openEditor({ map, key, showPlateaus = () => {}, onSaved = 
             })
           : null,
       ),
+      h('p', {
+        class: 'hint me-looks',
+        text: `One map in two looks: the ${window.tfLook?.current() === '8bit' ? 'Classic' : '8-bit'} button above only changes how it is drawn. Unsaved changes come along.`,
+      }),
       h('p', { class: 'form-status', role: 'status', 'aria-live': 'polite', text: status || (dirty() ? 'Unsaved changes.' : 'No changes.') }),
       h(
         'div',
@@ -209,7 +245,10 @@ export async function openEditor({ map, key, showPlateaus = () => {}, onSaved = 
           text: 'Back to admin',
           onclick: (e) => {
             if (dirty() && !window.confirm('Leave without saving your changes to the map?')) e.preventDefault();
-            else doc = copy(saved); // no second warning on the way out
+            else {
+              doc = copy(saved); // no second warning on the way out
+              session.remove(DRAFT);
+            }
           },
         }),
       ),

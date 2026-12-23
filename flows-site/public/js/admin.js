@@ -191,7 +191,10 @@ function mapSection() {
       class: 'hint',
       text: 'Themes are offered to writers as tags. Each theme can have a river you paint in the map editor; pieces tagged with it settle in its valley. Only you can move pieces: those you place stay put for every reader.',
     }),
-    h('p', {}, h('a', { class: 'button small primary', href: '/?edit', text: 'Edit the map' }), ' ', h('a', { class: 'button small', href: '/8bit/?edit', text: 'Edit on the 8-bit map' })),
+    // One map, two looks: /?edit opens in the look this browser uses (look.js), and
+    // the 8-bit / Classic switch in the editor changes only how the same map is drawn.
+    h('p', {}, h('a', { class: 'button small primary', href: '/?edit', text: 'Edit the map' })),
+    h('p', { class: 'hint', text: 'Classic and 8-bit are two looks of this one map: pieces you place and rivers you paint show the same in both. Switch looks while editing with the 8-bit / Classic button.' }),
     h(
       'p',
       { class: 'hint' },

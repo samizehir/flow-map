@@ -44,26 +44,43 @@ await visitor.goto(BASE + '/');
 await visitor.waitForSelector('#empty:not([hidden])');
 check(true, 'A blank site shows the empty map and an invitation to submit');
 
+// One map, two looks: the admin page offers a single editor.
+const admin = await page(true);
+await admin.goto(BASE + '/admin');
+await admin.waitForSelector('text=Edit the map');
+check((await admin.locator('a', { hasText: /^Edit/ }).count()) === 1, 'The admin page offers one map editor, for both looks');
+await admin.context().close();
+
 // The admin paints a river on the empty map; the invitation is out of the way.
-for (const base of ['', '/8bit']) {
-  const ed = await page(true);
-  await ed.goto(`${BASE}${base}/?edit`);
-  await ed.waitForSelector('.map-editor');
-  check(!(await ed.locator('#empty').isVisible()), `${base || 'classic'}: the editor hides the blank-map invitation`);
-  await ed.click('text=Paint a river');
-  if (!base) {
-    await ed.fill('.map-editor input[type=text], .map-editor input:not([type])', 'cities');
-    await ed.click('text=Add theme');
-  }
-  await ed.mouse.move(250, 250);
-  await ed.mouse.down();
-  for (let y = 250; y <= 700; y += 12) await ed.mouse.move(250 + Math.sin(y / 70) * 60, y);
-  await ed.mouse.up();
-  await ed.waitForSelector('.river.is-painted');
-  check((await ed.locator('.river.is-painted').count()) === 1, `${base || 'classic'}: the river shows on the empty map as it is painted`);
-  await save(ed);
-  await ed.context().close();
-}
+const ed0 = await page(true);
+const dialogs = [];
+ed0.on('dialog', (d) => (dialogs.push(d.type()), d.accept()));
+await ed0.goto(BASE + '/?edit');
+await ed0.waitForSelector('.map-editor');
+check(!(await ed0.locator('#empty').isVisible()), 'The editor hides the blank-map invitation');
+await ed0.click('text=Paint a river');
+await ed0.fill('.map-editor input[type=text], .map-editor input:not([type])', 'cities');
+await ed0.click('text=Add theme');
+await ed0.mouse.move(250, 250);
+await ed0.mouse.down();
+for (let y = 250; y <= 700; y += 12) await ed0.mouse.move(250 + Math.sin(y / 70) * 60, y);
+await ed0.mouse.up();
+await ed0.waitForSelector('.river.is-painted');
+check((await ed0.locator('.river.is-painted').count()) === 1, 'The river shows on the empty map as it is painted');
+// Switch to 8-bit mid-edit: the same map, unsaved river included, no warning.
+await ed0.click('.topbar [data-look="8bit"]');
+await ed0.waitForURL(/\/8bit\/\?edit/);
+await ed0.waitForSelector('.map-editor');
+await ed0.waitForSelector('.river.is-painted');
+const carried = await ed0.locator('.map-editor .form-status').textContent();
+check(dialogs.length === 0 && /still here/.test(carried), 'Switching to 8-bit while editing keeps the unsaved river, with no warning', `${carried} ${dialogs.join(',')}`);
+check(/Paint a river/.test(await ed0.locator('.me-tool.is-on').textContent()), '…and the tool in hand');
+await save(ed0);
+await ed0.click('.topbar [data-look="classic"]');
+await ed0.waitForURL((u) => !u.pathname.startsWith('/8bit'));
+await ed0.waitForSelector('.river.is-painted');
+check(/No changes/.test(await ed0.locator('.map-editor .form-status').textContent()), 'Back in classic: the saved river, nothing left unsaved');
+await ed0.context().close();
 const doc = await getJson('/api/admin/map', { headers: H });
 check(doc.themes.length === 1 && doc.rivers.length === 1, 'The theme and its river are saved', `${doc.themes.length} theme, ${doc.rivers.length} river`);
 // A new visitor (a browser keeps the map it was given for a minute).
