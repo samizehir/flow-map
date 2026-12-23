@@ -133,7 +133,7 @@ try {
     })),
   );
   check(
-    'Read on: the connected pieces, both ways, ordered by kind',
+    'Flow on: the connected pieces, both ways, ordered by kind',
     JSON.stringify(readOn.map((r) => [r.kind, r.title, r.direction])) ===
       JSON.stringify([
         ['comment', 'A small grammar of arrows', 'response'],
@@ -142,8 +142,8 @@ try {
       ]),
     readOn.map((r) => `${r.kind}:${r.title}:${r.direction}`).join(' | '),
   );
-  check('Read on says which way each connection runs', readOn[0].how.includes('comments on this piece') && readOn[2].how.includes('this piece builds on it'));
-  check('Read on comes after the references', await map.evaluate(() => {
+  check('Flow on says which way each connection runs', readOn[0].how.includes('comments on this piece') && readOn[2].how.includes('this piece builds on it'));
+  check('Flow on comes after the references', await map.evaluate(() => {
     const refs = document.querySelector('#drawer-body .references');
     const more = document.querySelector('#drawer-body .read-on');
     return !refs || Boolean(refs.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -171,7 +171,7 @@ try {
   await map.waitForTimeout(500);
   await map.locator('.read-on-title', { hasText: 'A small grammar of arrows' }).click();
   await map.waitForFunction(() => document.querySelector('.reader-title')?.textContent === 'A small grammar of arrows');
-  check('Choosing a piece under “Read on” opens it', map.url().endsWith('/a/sample0012'));
+  check('Choosing a piece under “Flow on” opens it', map.url().endsWith('/a/sample0012'));
   await map.fill('#search', 'Desire paths');
   await map.press('#search', 'Enter');
   await map.waitForFunction(() => document.querySelector('.reader-title')?.textContent === 'Desire paths');
@@ -892,7 +892,7 @@ try {
   check('The +1 shows on the map, not in the article', (await sp.locator('#drawer .sp-plus, #drawer #shepherd').count()) === 0 && (await sp.evaluate(() => document.querySelector('.sp-plus').getBoundingClientRect().right <= document.querySelector('#drawer').getBoundingClientRect().left)));
   await sp.screenshot({ path: join(SHOTS, '14-plus-one.png') });
 
-  // Next piece: chosen from the Read on list. Scrolling walks the shepherd there.
+  // Next piece: chosen from the Flow on list. Scrolling walks the shepherd there.
   await sp.locator('.read-on-title', { hasText: 'Notes that talk' }).click();
   await sp.waitForFunction(() => document.querySelector('.reader-title')?.textContent === 'Notes that talk to each other');
   await sp.waitForTimeout(400);

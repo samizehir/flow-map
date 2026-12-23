@@ -567,13 +567,11 @@ input[type='radio'] {
   text-transform: uppercase;
   color: var(--ink);
 }
-.tagline {
-  display: flex;
+/* The 8-bit badge sits beside the title. */
+.title-block {
+  flex-direction: row;
   align-items: center;
-  gap: 6px;
-  margin-top: 3px;
-  font-size: 14px;
-  color: var(--ink-3);
+  gap: 8px;
 }
 .bit-badge {
   padding: 2px 4px 1px;
@@ -1756,7 +1754,7 @@ input[type='radio'] {
     padding: 6px 8px;
     margin-right: 4px;
   }
-  .tagline {
+  .title-block .bit-badge {
     display: none;
   }
   .drawer,

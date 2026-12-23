@@ -6,7 +6,7 @@
 // arrow; related ideas are simply joined, with no direction.
 //
 // The order matters: it is the order in the form's dropdown, the order of the
-// "Read on" list, and how close each kind sits to its piece on the map
+// "Flow on" list, and how close each kind sits to its piece on the map
 // (critiques closest, related ideas furthest).
 
 export const CONNECTION_KINDS = ['critique', 'comment', 'builds_on', 'related'];

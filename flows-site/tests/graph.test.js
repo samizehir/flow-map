@@ -96,7 +96,7 @@ test('related ideas are joined both ways, once, and stay out of the lineage', ()
   assert.deepEqual([...hl.down], ['e']);
   assert.deepEqual([...hl.related], ['c']);
   assert.ok(!lineage(idx, 'c', 'down').distance.has('b'));
-  // Read on: critiques, comments, building on, related ideas; responses to the piece before what it responds to.
+  // Flow on: critiques, comments, building on, related ideas; responses to the piece before what it responds to.
   assert.deepEqual(
     readOnEntries('b', idx).map((e) => `${e.kind}:${e.id}:${e.direction}`),
     ['critique:d:responds', 'comment:e:response', 'builds_on:a:responds', 'related:c:related'],

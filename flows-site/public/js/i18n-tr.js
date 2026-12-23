@@ -9,8 +9,6 @@ export const TR = {
   'Pondering on Plateaus · 8-bit': 'Yaylalarda Düşünceler · 8-bit',
   'About · Pondering on Plateaus': 'Hakkında · Yaylalarda Düşünceler',
   'About · Pondering on Plateaus · 8-bit': 'Hakkında · Yaylalarda Düşünceler · 8-bit',
-  'a map of writing, and where its ideas go': 'yazıların ve fikirlerinin nereye aktığının haritası',
-  'a map of writing': 'bir yazı haritası',
   'A map of writing. Every piece is a circle; every arrow is an idea carried from one piece into the next.':
     'Bir yazı haritası. Her yazı bir dairedir; her ok, bir yazıdan ötekine taşınan bir fikirdir.',
   "What Pondering on Plateaus is, how the map works, and exactly what it does and doesn't collect.":
@@ -138,8 +136,8 @@ export const TR = {
   'Copy link': 'Bağlantıyı kopyala',
   'Link copied': 'Bağlantı kopyalandı',
   'Edit or withdraw (author)': 'Düzenle ya da geri çek (yazar)',
-  'Read on': 'Okumaya devam',
-  'read on': 'okumaya devam',
+  'Flow on': 'Akmaya devam',
+  'flow on': 'akmaya devam',
   'Already in your herd': 'Zaten sürünüzde',
   references: 'kaynaklar',
   References: 'Kaynaklar',

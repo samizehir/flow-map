@@ -12,7 +12,7 @@ import { readOnEntries } from './graph.js';
 
 /**
  * Renders `article` (from the graph) into `root`. After the body and references
- * comes "Read on": the pieces connected to this one, critiques first, then
+ * comes "Flow on": the pieces connected to this one, critiques first, then
  * comments, building on and related ideas. Callbacks: onTag(tag),
  * onAuthor(article), onEdit(article), onSourceHover(sourceId | null),
  * onSourceOpen(sourceId) when a reference is opened, onReadOn(id) when a
@@ -116,8 +116,8 @@ function readOnList(id, index, { onReadOn, isRead }) {
   const groups = CONNECTION_KINDS.map((kind) => [kind, entries.filter((e) => e.kind === kind)]).filter(([, list]) => list.length);
   return h(
     'section',
-    { class: 'read-on', 'aria-label': t('Read on') },
-    h('h2', {}, h('span', { class: 'read-on-glyph', 'aria-hidden': 'true' }), t('read on')),
+    { class: 'read-on', 'aria-label': t('Flow on') },
+    h('h2', {}, h('span', { class: 'read-on-glyph', 'aria-hidden': 'true' }), t('flow on')),
     groups.map(([kind, list]) =>
       h(
         'div',
