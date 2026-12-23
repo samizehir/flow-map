@@ -480,14 +480,18 @@ capital İ like a lower-case i, so `public/fonts/pixel-dotted-capital-i.woff2` (
 glyph, made by `scripts/make-dotted-i.py`) stands in for that letter only.
 
 Pieces are translated on the server (`lib/translate.js`), only for pieces written in
-the other language, through Workers AI: Google's Gemma 3 (`@cf/google/gemma-3-12b-it`,
-trained on Turkish) first, then Meta's Llama models, then Meta's `m2m100`
-translation model as a last resort; set `TRANSLATE_MODEL` in `[env.production.vars]`
-to try another model first. Bodies are sent as Markdown in parts of about 3,200
-characters, with instructions to keep every mark, link and `[1]`-style citation;
-titles, summaries, tags and notes go in batches as JSON lists. Each result is kept in
-the `translations` table under a hash of (translator, languages, kind, text), so each
-text is translated once, and again only after an edit. A body is shown translated
+the other language, through Workers AI: Meta's Llama 3.3 70B
+(`@cf/meta/llama-3.3-70b-instruct-fp8-fast`) first, then Google's Gemma 3 and a
+small Llama, then Meta's `m2m100` translation model as a last resort; set
+`TRANSLATE_MODEL` in `[env.production.vars]` to try another model first. Bodies are
+sent as Markdown in parts of about 3,200 characters, with instructions to keep every
+mark, link and `[1]`-style citation and to leave no English words behind; titles,
+summaries, tags and notes go a dozen at a time as a numbered JSON object, and any the
+model leaves out are asked for one by one. Each result is kept in the `translations`
+table with the model that made it, under a hash of (translator, prompt version,
+languages, kind, text), so each text is translated once, and again only after an
+edit or a change of prompts. The API says which models were used
+(`translation.models` on the map, `translation.model` on a piece). A body is shown translated
 whole or not at all. Cited works keep their titles as published. The free Workers AI
 allowance (10,000 "neurons" a day) covers a few dozen long pieces a day; when it
 runs out, readers see the originals with a note until the next day, and the

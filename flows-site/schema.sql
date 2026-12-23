@@ -84,7 +84,8 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS translations (
   key        TEXT PRIMARY KEY,                  -- hash of translator, languages and source text
   article_id TEXT,                              -- the piece the text belongs to; NULL for tags and theme names
-  text       TEXT NOT NULL                      -- the translation
+  text       TEXT NOT NULL,                     -- the translation
+  model      TEXT                               -- the model that made it
 );
 
 CREATE INDEX IF NOT EXISTS translations_article ON translations (article_id);

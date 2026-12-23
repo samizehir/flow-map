@@ -90,7 +90,8 @@ export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS translations (
   key        TEXT PRIMARY KEY,                  -- hash of translator, languages and source text
   article_id TEXT,                              -- the piece the text belongs to; NULL for tags and theme names
-  text       TEXT NOT NULL                      -- the translation
+  text       TEXT NOT NULL,                     -- the translation
+  model      TEXT                               -- the model that made it
 )`,
   `CREATE INDEX IF NOT EXISTS translations_article ON translations (article_id)`,
   `CREATE TABLE IF NOT EXISTS meta (
@@ -118,10 +119,13 @@ export const MIGRATIONS = [
   { check: 'SELECT words FROM articles LIMIT 0', apply: 'ALTER TABLE articles ADD COLUMN words INTEGER' },
   { check: 'SELECT lang FROM articles LIMIT 0', apply: "ALTER TABLE articles ADD COLUMN lang TEXT NOT NULL DEFAULT 'en'" },
   { check: 'SELECT lang FROM revisions LIMIT 0', apply: "ALTER TABLE revisions ADD COLUMN lang TEXT NOT NULL DEFAULT 'en'" },
+  { check: 'SELECT model FROM translations LIMIT 0', apply: 'ALTER TABLE translations ADD COLUMN model TEXT' },
 ];
 
 /** Leftovers from earlier versions, removed on start-up (each is safe to repeat). */
 export const CLEANUP = [
   // Herds linked by a separate passphrase, replaced by shepherd accounts.
   'DROP TABLE IF EXISTS herds',
+  // The first translations, made before the model was recorded: redone with the better prompts.
+  'DELETE FROM translations WHERE model IS NULL',
 ];

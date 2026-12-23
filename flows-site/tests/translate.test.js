@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { chunkMarkdown, MODELS, parseList, tidy, translateArticle, translateGraph, translateTexts } from '../lib/translate.js';
+import { answerText, chunkMarkdown, MODELS, parseKeyed, tidy, translateArticle, translateGraph, translateTexts } from '../lib/translate.js';
 import { validateArticle } from '../lib/validate.js';
 import { TR } from '../public/js/i18n-tr.js';
 import { KINDS } from '../public/js/connections.js';
@@ -12,9 +12,9 @@ import { ANIMALS } from '../public/js/herd.js';
 function memoryDb() {
   const rows = new Map();
   const run = (sql, args) => {
-    if (sql.startsWith('SELECT key, text FROM translations')) return { results: args.filter((k) => rows.has(k)).map((k) => ({ key: k, text: rows.get(k).text })) };
+    if (sql.startsWith('SELECT key, text, model FROM translations')) return { results: args.filter((k) => rows.has(k)).map((k) => ({ key: k, text: rows.get(k).text, model: rows.get(k).model })) };
     if (sql.startsWith('INSERT OR REPLACE INTO translations')) {
-      rows.set(args[0], { article: args[1], text: args[2] });
+      rows.set(args[0], { article: args[1], text: args[2], model: args[3] });
       return { meta: { changes: 1 } };
     }
     throw new Error(`unexpected SQL: ${sql}`);
@@ -26,16 +26,25 @@ function memoryDb() {
   };
 }
 
-/** A stand-in for Workers AI: lists come back as JSON (in a code fence, as models like to), bodies with words swapped. */
-function mockAi({ missing = [] } = {}) {
+/**
+ * A stand-in for Workers AI: lists come back as JSON objects (in a code fence,
+ * as models like to; `drop` leaves keys out), single texts and bodies with words swapped.
+ */
+function mockAi({ missing = [], drop = [] } = {}) {
   const calls = [];
   return {
     calls,
     async run(model, input) {
       calls.push(model);
       if (missing.includes(model)) throw new Error(`no such model: ${model}`);
+      if (model.includes('m2m100')) return { translated_text: `m2m:${input.text}` };
       const [system, user] = input.messages.map((m) => m.content);
-      if (system.includes('JSON array')) return { response: `Here you go:\n\`\`\`json\n${JSON.stringify(JSON.parse(user).map((x) => `tr:${x}`))}\n\`\`\`` };
+      if (system.includes('JSON object')) {
+        const sent = JSON.parse(user);
+        const answer = Object.fromEntries(Object.entries(sent).filter(([k]) => !drop.some((d) => k.includes(d))).map(([k, v]) => [k, `tr:${v}`]));
+        return { response: `Here you go:\n\`\`\`json\n${JSON.stringify(answer)}\n\`\`\`` };
+      }
+      if (system.startsWith('Translate the user')) return { choices: [{ message: { content: `one:${user}` } }] };
       return { response: user.replace(/Walking/g, 'Yürümek').replace(/the city/g, 'şehir') };
     },
   };
@@ -52,11 +61,15 @@ test('Markdown is split between paragraphs, never inside a code fence, and nothi
   assert.deepEqual(chunkMarkdown('One.\n\n\n\nTwo.'), ['One.\n\nTwo.']);
 });
 
-test('a model’s list answer is read only when it has the right length', () => {
-  assert.deepEqual(parseList('Sure! ["a", "b"] hope that helps', 2), ['a', 'b']);
-  assert.equal(parseList('["a"]', 2), null);
-  assert.equal(parseList('no list here', 1), null);
-  assert.deepEqual(parseList('[1, "b"]', 2), [null, 'b']);
+test('a model’s numbered answer is read by key, even when it is not quite JSON', () => {
+  const keys = ['1 title', '2 tag'];
+  assert.deepEqual(parseKeyed('Sure! {"1 title": "Başlık", "2 tag": "etiket"} hope that helps', keys), { '1 title': 'Başlık', '2 tag': 'etiket' });
+  assert.deepEqual(parseKeyed('{"1 title": "Başlık"}', keys), { '1 title': 'Başlık' }, 'a missing key is just missing');
+  assert.deepEqual(parseKeyed('{"1 title": "Bir \\"alıntı\\" var", "2 tag": "etiket",}', keys), { '1 title': 'Bir "alıntı" var', '2 tag': 'etiket' }, 'a trailing comma does not lose the rest');
+  assert.deepEqual(parseKeyed('no answer', keys), {});
+  assert.equal(answerText({ response: 'a' }), 'a');
+  assert.equal(answerText({ choices: [{ message: { content: 'b' } }] }), 'b');
+  assert.equal(answerText({}), null);
 });
 
 test('answers are tidied: quotes, fences and control characters go; tags are lower case', () => {
@@ -67,6 +80,8 @@ test('answers are tidied: quotes, fences and control characters go; tags are low
   assert.equal(tidy('a\u202Eb\u0007c', 'note', 'tr'), 'abc');
   assert.equal(tidy('x'.repeat(5000), 'body', 'tr', 'short'), null, 'a runaway answer is no translation');
   assert.equal(tidy('   ', 'title', 'tr'), null);
+  assert.equal(tidy('Yavaşlık bir başarısızlık değildir.Bu bir yöntemdir.', 'summary', 'tr'), 'Yavaşlık bir başarısızlık değildir. Bu bir yöntemdir.');
+  assert.equal(tidy('Bkz. 10.1038/x ve U.S.A', 'summary', 'tr'), 'Bkz. 10.1038/x ve U.S.A', 'abbreviations and numbers are left alone');
 });
 
 test('translations are made once and then come from the cache', async () => {
@@ -82,6 +97,7 @@ test('translations are made once and then come from the cache', async () => {
   const first = await translateTexts(env, items, 'tr');
   assert.deepEqual(first, ['tr:Walking the city', 'Yürümek\n\nşehir', 'tr:cities', 'Zaten Türkçe']);
   assert.equal(db.rows.size, 3, 'three new translations kept');
+  assert.ok([...db.rows.values()].every((r) => r.model === MODELS[0]), 'with the model that made them');
   assert.ok([...db.rows.values()].filter((r) => r.article === 'a1').length === 2, 'kept with their piece');
   const callsBefore = ai.calls.length;
   assert.deepEqual(await translateTexts(env, items, 'tr'), first);
@@ -93,6 +109,11 @@ test('a missing model falls through to the next one; with no translator, the ori
   const out = await translateTexts({ DB: memoryDb(), AI: ai }, [{ text: 'Walking', kind: 'title', from: 'en' }], 'tr');
   assert.deepEqual(out, ['tr:Walking']);
   assert.deepEqual(ai.calls.slice(0, 2), [MODELS[0], MODELS[1]]);
+  const partial = mockAi({ drop: ['2 tag'] });
+  const two = await translateTexts({ DB: memoryDb(), AI: partial }, [{ text: 'Walking', kind: 'title', from: 'en' }, { text: 'ant', kind: 'tag', from: 'en' }], 'tr');
+  assert.deepEqual(two, ['tr:Walking', 'one:ant'], 'a text left out of the list is asked for on its own');
+  const broken = { run: async (model, input) => (model.includes('m2m100') ? { translated_text: `m2m:${input.text}` } : { response: '' }) };
+  assert.deepEqual(await translateTexts({ DB: memoryDb(), AI: broken }, [{ text: 'Walking', kind: 'title', from: 'en' }], 'tr'), ['m2m:Walking'], 'the plain model is the last resort');
   assert.deepEqual(await translateTexts({ DB: memoryDb() }, [{ text: 'Walking', kind: 'title', from: 'en' }], 'tr'), [null]);
 });
 
@@ -121,7 +142,7 @@ test('the map in Turkish: titles, summaries and notes translated, tags and theme
   assert.deepEqual(tr.labels.themes, { networks: 'TR·networks' });
   assert.equal(tr.flows[0].note, 'TR·A reply');
   assert.equal(tr.flows[1].note, 'Bir yanıt', 'a note on a Turkish piece is Turkish');
-  assert.deepEqual(tr.translation, { available: true, pending: 0 });
+  assert.deepEqual(tr.translation, { available: true, pending: 0, models: { fake: 6 } }, 'title, summary, two tags, a note and a theme');
 
   const en = await translateGraph(env, graph(), 'en');
   assert.equal(en.articles[1].title, 'EN·Yaylada bir gün');
@@ -130,11 +151,11 @@ test('the map in Turkish: titles, summaries and notes translated, tags and theme
 
   const none = await translateGraph({ DB: memoryDb() }, graph(), 'tr');
   assert.equal(none.articles[0].title, 'Follow the actors');
-  assert.deepEqual(none.translation, { available: false, pending: 0 });
+  assert.deepEqual(none.translation, { available: false, pending: 0, models: {} });
 });
 
 test('a slow translation finishes in the background and the map says so', async () => {
-  const slow = { run: () => new Promise((resolve) => setTimeout(() => resolve({ response: '["x"]' }), 200)) };
+  const slow = { run: () => new Promise((resolve) => setTimeout(() => resolve({ response: '{"1 title": "x"}' }), 200)) };
   const later = [];
   const g = { articles: [{ id: 'a1', title: 'Slow', summary: '', tags: [], lang: 'en' }], flows: [] };
   const out = await translateGraph({ DB: memoryDb(), AI: slow }, g, 'tr', { waitMs: 20, waitUntil: (p) => later.push(p) });
@@ -165,6 +186,7 @@ test('a whole piece in Turkish keeps its original alongside', async () => {
   assert.equal(out.references[0].title, 'Bush (1945)', 'the titles of cited works stay as published');
   assert.equal(out.original.body, article.body);
   assert.equal(out.original.title, article.title);
+  assert.equal(out.translation.model, 'fake');
 
   const same = await translateArticle({ DB: memoryDb(), TRANSLATOR: 'fake' }, article, 'en');
   assert.equal(same.translated, false);
